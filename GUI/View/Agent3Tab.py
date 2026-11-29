@@ -2127,7 +2127,22 @@ class Agent3Tab(QWidget):
 
         has_explicit_selection = bool(selected_gids or selected_ufs)
 
+        # Colors are applied ONLY when the user explicitly selects a row (guideline / fragment).
+        if not has_explicit_selection:
+            return puml_text
+
         lines = puml_text.split("\n")
+
+        # Inline "(Name)" use-case injection is only safe in genuine Use Case diagrams.
+        # In class diagrams "(A, B)" is association-class syntax, and injecting a
+        # usecase line there switches PlantUML's diagram type and breaks compilation.
+        _non_uc_decl = re.compile(
+            r'^\s*(?:class|enum|interface|abstract|entity|state|object|map|json|participant|component|node)\b',
+            re.IGNORECASE,
+        )
+        is_usecase_diagram = not any(_non_uc_decl.match(l) for l in lines) and any(
+            re.match(r'^\s*(?:usecase\b|actor\b|\()', l, re.IGNORECASE) for l in lines
+        )
 
         # Build: (guideline_text, fill_color, guideline_id, explicit_elements)
         targets: list[tuple[str, str, str, list[str]]] = []
@@ -2268,13 +2283,13 @@ class Agent3Tab(QWidget):
                 container_stack.pop()
 
             # Detect inline use cases inside relationship lines
-            if len(block) == 1 and re.search(r"-->|<--|->|<-|\.\.>|\.\.|--|==", self._strip_quoted(stripped)):
+            if is_usecase_diagram and len(block) == 1 and re.search(r"-->|<--|->|<-|\.\.>|\.\.|--|==", self._strip_quoted(stripped)):
                 rel_part = stripped.split(":", 1)[0]
                 inline_ucs = re.findall(r'\(([^)\n]+)\)', rel_part)
                 for uc in inline_ucs:
                     uc_clean = uc.strip()
                     uc_key = uc_clean.lower()
-                    if not uc_clean or uc_key in declared_names or uc_key in injected_names:
+                    if not uc_clean or "," in uc_clean or uc_key in declared_names or uc_key in injected_names:
                         continue
 
                     for item in targets:
