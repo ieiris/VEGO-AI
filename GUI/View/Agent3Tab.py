@@ -60,7 +60,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from action_logger import log_action, set_log_output_dir
+from action_logger import log_action, log_change, set_log_output_dir
 
 
 class PlantUMLDiagramWorker(QThread):
@@ -3339,6 +3339,12 @@ class Agent3Tab(QWidget):
             return
 
         snapshot = stack.pop()
+        _score_before = {
+            "score_pct": self.current_raw_data.get("score_pct"),
+            "weights": [self.sat_weight, self.part_weight, self.not_weight],
+            "guidelines": {str(g.get("guideline_id")): g.get("compliance_status") for g in self.compliance_data},
+            "uncovered_count": len(self.uncovered_data),
+        }
         self.current_raw_data = copy.deepcopy(snapshot["current_raw_data"])
         self.compliance_data = copy.deepcopy(snapshot["compliance_data"])
         self.uncovered_data = copy.deepcopy(snapshot["uncovered_data"])
@@ -3356,7 +3362,16 @@ class Agent3Tab(QWidget):
 
         self._update_undo_button_state()
         label = snapshot.get("label", "last change")
-        log_action("Agent3", "undo", f"case={key} | undone={label} | remaining={len(stack)}")
+        log_change(
+            "Agent3", "undo", f"case={key} | undone={label} | remaining={len(stack)}",
+            before=_score_before,
+            after={
+                "score_pct": self.current_raw_data.get("score_pct"),
+                "weights": [self.sat_weight, self.part_weight, self.not_weight],
+                "guidelines": {str(g.get("guideline_id")): g.get("compliance_status") for g in self.compliance_data},
+                "uncovered_count": len(self.uncovered_data),
+            },
+        )
         self._save_hitl_changes(silent=True)
         self.status_label.setText(f"↩️ Undone: {label}")
 
@@ -3400,7 +3415,8 @@ class Agent3Tab(QWidget):
                 if isinstance(entry, dict) and entry.get("guideline_id") == gid:
                     entry["notes"] = ""
             self._populate_tree_table()
-            log_action("Agent3", "clear_feedback", f"guideline={gid} | old_feedback={curr_notes!r}")
+            log_change("Agent3", "clear_feedback", f"guideline={gid}",
+                       before={"notes": curr_notes}, after={"notes": ""})
             self._save_hitl_changes(silent=True)
             self.status_label.setText(f"🗑️ Cleared note for {gid}")
 
@@ -3414,7 +3430,8 @@ class Agent3Tab(QWidget):
             uf["notes"] = ""
             self.current_raw_data["uncovered_fragments"] = self.uncovered_data
             self._populate_tree_table()
-            log_action("Agent3", "clear_fragment_note", f"fragment_idx={idx} | old_note={curr_notes!r}")
+            log_change("Agent3", "clear_fragment_note", f"fragment_idx={idx}",
+                       before={"notes": curr_notes}, after={"notes": ""})
             self._save_hitl_changes(silent=True)
             self.status_label.setText(f"🗑️ Cleared note for Fragment #{idx + 1}")
 
@@ -3451,10 +3468,10 @@ class Agent3Tab(QWidget):
             self.current_raw_data["manual_deduction"] = 0.0
             self._recalculate_score()
             self._populate_tree_table()
-            log_action(
-                "Agent3",
-                "clear_general_note",
-                f"case_id={cid} | old_adjustment={curr_adjustment:+g}% | old_note={curr_notes!r}",
+            log_change(
+                "Agent3", "clear_general_note", f"case_id={cid}",
+                before={"general_notes": curr_notes, "score_adjustment": curr_adjustment},
+                after={"general_notes": "", "score_adjustment": 0.0},
             )
             self._save_hitl_changes(silent=True)
             self.status_label.setText(f"🗑️ Cleared general note & adjustment for Case {cid}")
@@ -3464,11 +3481,13 @@ class Agent3Tab(QWidget):
         if dlg.exec() == QDialog.Accepted:
             new_sat, new_part, new_not = dlg.get_weights()
             if (new_sat, new_part, new_not) != (self.sat_weight, self.part_weight, self.not_weight):
+                old_weights = {"sat": self.sat_weight, "part": self.part_weight, "not": self.not_weight}
                 self._push_undo_snapshot("Scoring Weights")
                 self.sat_weight, self.part_weight, self.not_weight = new_sat, new_part, new_not
                 self._recalculate_score()
                 self._populate_tree_table()
-                log_action("Agent3", "scoring_schema_change", f"sat={self.sat_weight}, part={self.part_weight}, not={self.not_weight}")
+                log_change("Agent3", "scoring_schema_change", before=old_weights,
+                           after={"sat": self.sat_weight, "part": self.part_weight, "not": self.not_weight})
 
     def _calc_base_score_pct(self) -> float:
         """Calculate the raw / base guideline score percentage without manual deductions."""
@@ -3576,7 +3595,8 @@ class Agent3Tab(QWidget):
                 if raw_m:
                     render_text = self._build_annotated_puml(raw_m)
                     self._render_diagram(render_text)
-            log_action("Agent3", "change_status", f"guideline={gid} | old_status={curr} | new_status={new_st}")
+            log_change("Agent3", "change_status", f"guideline={gid}",
+                       before={"status": curr}, after={"status": new_st})
             self._save_hitl_changes()  # auto-save
 
     def _hitl_update_feedback(self) -> None:
@@ -3610,7 +3630,8 @@ class Agent3Tab(QWidget):
                 if isinstance(entry, dict) and entry.get("guideline_id") == gid:
                     entry["notes"] = notes
             self._populate_tree_table()
-            log_action("Agent3", "update_feedback", f"guideline={gid} | old_feedback={curr_notes!r} | new_feedback={notes!r}")
+            log_change("Agent3", "update_feedback", f"guideline={gid}",
+                       before={"notes": curr_notes or ""}, after={"notes": notes})
             self._save_hitl_changes()  # auto-save
 
     def _hitl_edit_general_note(self) -> None:
@@ -3650,7 +3671,11 @@ class Agent3Tab(QWidget):
             self.current_raw_data["manual_deduction"] = -adjustment
             self._recalculate_score()
             self._populate_tree_table()
-            log_action("Agent3", "update_general_note", f"case_id={cid} | adjustment={adjustment:+g}% | old_note={curr_notes!r} | new_note={notes!r}")
+            log_change(
+                "Agent3", "update_general_note", f"case_id={cid}",
+                before={"general_notes": curr_notes or "", "score_adjustment": curr_adjustment},
+                after={"general_notes": notes, "score_adjustment": adjustment},
+            )
             self._save_hitl_changes()  # auto-save
 
     def _hitl_edit_row(self) -> None:
@@ -3730,7 +3755,23 @@ class Agent3Tab(QWidget):
                     if raw_m:
                         render_text = self._build_annotated_puml(raw_m)
                         self._render_diagram(render_text)
-                log_action("Agent3", "edit_row", f"guideline={gid} | status={vals['status']}")
+                log_change(
+                    "Agent3", "edit_row", f"guideline={gid}",
+                    before={
+                        "status": curr_status,
+                        "matched_elements": curr_matched,
+                        "reference_guideline": curr_ref,
+                        "evidence": curr_ev,
+                        "notes": curr_notes,
+                    },
+                    after={
+                        "status": vals["status"],
+                        "matched_elements": g["matched_elements"],
+                        "reference_guideline": vals["reference_guideline"],
+                        "evidence": vals["evidence"],
+                        "notes": vals["notes"],
+                    },
+                )
                 self._save_hitl_changes(silent=True)
                 self.status_label.setText(f"📋 Updated row {gid}")
 
@@ -3794,7 +3835,23 @@ class Agent3Tab(QWidget):
                     if raw_m:
                         render_text = self._build_annotated_puml(raw_m)
                         self._render_diagram(render_text)
-                log_action("Agent3", "edit_fragment_row", f"fragment_idx={idx} | label={vals['status']}")
+                log_change(
+                    "Agent3", "edit_fragment_row", f"fragment_idx={idx}",
+                    before={
+                        "label": curr_lbl,
+                        "matched_elements": curr_matched,
+                        "reference_guideline": curr_ref,
+                        "evidence": curr_ev,
+                        "notes": curr_notes,
+                    },
+                    after={
+                        "label": vals["status"],
+                        "matched_elements": ", ".join(matched_list),
+                        "reference_guideline": vals["reference_guideline"],
+                        "evidence": vals["evidence"],
+                        "notes": vals["notes"],
+                    },
+                )
                 self._save_hitl_changes(silent=True)
                 self.status_label.setText(f"📋 Updated Fragment #{idx + 1}")
 
@@ -3850,6 +3907,12 @@ class Agent3Tab(QWidget):
         )
         if ok and gid.strip():
             target_gid = gid.strip()
+            _fields = ("compliance_status", "matched_elements", "reference_guideline", "evidence", "notes")
+            _prev_g = next((g for g in self.compliance_data if g.get("guideline_id") == target_gid), None)
+            before_state = {
+                "fragment": copy.deepcopy(uf),
+                "guideline": {k: copy.deepcopy(_prev_g.get(k)) for k in _fields} if _prev_g else None,
+            }
             self._push_undo_snapshot(f"Map Fragment → {target_gid}")
             mapping = self.current_raw_data.setdefault("existing_mapping", [])
             m_elems = uf.get("matched_elements") or uf.get("elements") or []
@@ -3931,7 +3994,15 @@ class Agent3Tab(QWidget):
                 if raw_m:
                     render_text = self._build_annotated_puml(raw_m)
                     self._render_diagram(render_text)
-            log_action("Agent3", "map_fragment", f"guideline={target_gid}, fragment={desc[:60]}")
+            _new_g = next((g for g in self.compliance_data if g.get("guideline_id") == target_gid), None)
+            log_change(
+                "Agent3", "map_fragment", f"guideline={target_gid} | fragment_idx={idx}",
+                before=before_state,
+                after={
+                    "fragment": None,
+                    "guideline": {k: copy.deepcopy(_new_g.get(k)) for k in _fields} if _new_g else None,
+                },
+            )
             self._save_hitl_changes()
 
     def _hitl_unmap_fragment(self) -> None:
@@ -3959,6 +4030,7 @@ class Agent3Tab(QWidget):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
+            before_state = {"guideline": copy.deepcopy(g), "fragment": None}
             self._push_undo_snapshot(f"Unmap {gid}")
             # Remove from compliance_data so it disappears from the guidelines table
             self.compliance_data.pop(idx)
@@ -3991,7 +4063,11 @@ class Agent3Tab(QWidget):
                 if raw_m:
                     render_text = self._build_annotated_puml(raw_m)
                     self._render_diagram(render_text)
-            log_action("Agent3", "unmap_fragment", f"guideline={gid}")
+            log_change(
+                "Agent3", "unmap_fragment", f"guideline={gid}",
+                before=before_state,
+                after={"guideline": None, "fragment": copy.deepcopy(uf_list[-1])},
+            )
             self._save_hitl_changes()
 
     def _save_hitl_changes(self, silent: bool = False) -> None:

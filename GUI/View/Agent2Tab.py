@@ -49,7 +49,7 @@ for _p in (_CONTROLLER_DIR, _MODEL_DIR):
 from agent_controllers import Agent2Controller
 from agent2_domain_advisor import make_domain_question_id
 from GUI_Common import ConfigPanel, LabeledTextBox, LLMWorker, OutputPane, format_prompt_preview
-from action_logger import log_action
+from action_logger import log_action, log_change
 
 
 
@@ -835,6 +835,7 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
             return
 
         g = op_guidelines[row]
+        before = dict(g)
 
         if col == 0:
             g["id"] = text
@@ -858,6 +859,9 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
             else:
                 g.pop("grader_notes", None)
 
+        if before != g:
+            log_change("Agent2", "edit_cell", f"id={g.get('id', '')} | row={row} | col={col}",
+                       before=before, after=g)
         self._emit_guidelines_updated_deferred()
 
     def _emit_guidelines_updated_deferred(self) -> None:
@@ -992,7 +996,7 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
             guidelines.append(data)
             self.refresh_all()
             self.guidelines_updated.emit(self._data)
-            log_action("Agent2", "add_guideline", f"id={data['id']}")
+            log_change("Agent2", "add_guideline", f"id={data['id']}", before=None, after=data)
 
     def _edit_guideline(self) -> None:
         row = self.gl_table.currentRow()
@@ -1007,6 +1011,7 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
         dlg = RefGuidelineEditDialog(guideline=target, parent=self)
         if dlg.exec() == QDialog.Accepted:
             updated = dlg.get_data()
+            before = dict(target)
             target.update(updated)
             if "rationale" in target and not updated.get("rationale"):
                 target.pop("rationale", None)
@@ -1014,7 +1019,7 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
                 target.pop("grader_notes", None)
             self.refresh_all()
             self.guidelines_updated.emit(self._data)
-            log_action("Agent2", "edit_guideline", f"id={updated.get('id', '')}")
+            log_change("Agent2", "edit_guideline", f"id={updated.get('id', '')}", before=before, after=target)
 
     def _delete_guideline(self) -> None:
         row = self.gl_table.currentRow()
@@ -1043,19 +1048,22 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
 
         clicked = box.clickedButton()
         if clicked == unop_btn:
+            before = {"is_operationalized": target.get("is_operationalized"), "status": target.get("status")}
             target["is_operationalized"] = False
             target["status"] = "UNMAPPED"
             self.refresh_all()
             self.guidelines_updated.emit(self._data)
-            log_action("Agent2", "unoperationalize_guideline", f"id={gid}")
+            log_change("Agent2", "unoperationalize_guideline", f"id={gid}",
+                       before=before, after={"is_operationalized": False, "status": "UNMAPPED"})
         elif clicked == del_btn:
+            removed = dict(target)
             if target in guidelines:
                 guidelines.remove(target)
             self.refresh_all()
             # A full deletion must propagate to the shared pipeline state and
             # reference_guidelines.json, otherwise Agent 3 receives stale data.
             self.guidelines_updated.emit(self._data)
-            log_action("Agent2", "delete_guideline", f"id={gid}")
+            log_change("Agent2", "delete_guideline", f"id={gid}", before=removed, after=None)
 
     def _get_segments_list(self) -> list:
         """Helper to get or initialize the domain segments list."""
@@ -1078,7 +1086,7 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
             segments.append(data)
             self.refresh_all()
             self.guidelines_updated.emit(self._data)
-            log_action("Agent2", "add_segment", f"id={data['segment_id']}")
+            log_change("Agent2", "add_segment", f"id={data['segment_id']}", before=None, after=data)
 
     def _edit_segment(self) -> None:
         row = self.seg_table.currentRow()
@@ -1097,10 +1105,12 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
             dlg = SegmentEditDialog(segment=target, parent=self)
             if dlg.exec() == QDialog.Accepted:
                 updated = dlg.get_data()
+                before = dict(target)
                 target.update(updated)
                 self.refresh_all()
                 self.guidelines_updated.emit(self._data)
-                log_action("Agent2", "edit_segment", f"id={updated.get('segment_id', '')}")
+                log_change("Agent2", "edit_segment", f"id={updated.get('segment_id', '')}",
+                           before=before, after=target)
         else:
             unop_index = row - num_segments
             if unop_index < len(non_op_guidelines):
@@ -1108,12 +1118,14 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
                 dlg = RefGuidelineEditDialog(guideline=target, parent=self)
                 if dlg.exec() == QDialog.Accepted:
                     updated = dlg.get_data()
+                    before = dict(target)
                     target.update(updated)
                     if "rationale" in target and not updated.get("rationale"):
                         target.pop("rationale", None)
                     self.refresh_all()
                     self.guidelines_updated.emit(self._data)
-                    log_action("Agent2", "edit_unop_guideline", f"id={updated.get('id', '')}")
+                    log_change("Agent2", "edit_unop_guideline", f"id={updated.get('id', '')}",
+                               before=before, after=target)
 
     def _delete_segment(self) -> None:
         row = self.seg_table.currentRow()
@@ -1138,7 +1150,7 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
                 segments.remove(target)
                 self.refresh_all()
                 self.guidelines_updated.emit(self._data)
-                log_action("Agent2", "delete_segment", f"id={sid}")
+                log_change("Agent2", "delete_segment", f"id={sid}", before=target, after=None)
         else:
             unop_index = row - num_segments
             if unop_index < len(non_op_guidelines):
@@ -1159,17 +1171,20 @@ class GuidelinesSegmentsEditorWidget(QGroupBox):
 
                 clicked = box.clickedButton()
                 if clicked == op_btn:
+                    before = {"is_operationalized": target.get("is_operationalized"), "status": target.get("status")}
                     target["is_operationalized"] = True
                     target["status"] = "MAPPED"
                     self.refresh_all()
                     self.guidelines_updated.emit(self._data)
-                    log_action("Agent2", "operationalize_guideline", f"id={gid}")
+                    log_change("Agent2", "operationalize_guideline", f"id={gid}",
+                               before=before, after={"is_operationalized": True, "status": "MAPPED"})
                 elif clicked == del_btn:
+                    removed = dict(target)
                     if target in guidelines:
                         guidelines.remove(target)
                     self.refresh_all()
                     self.guidelines_updated.emit(self._data)
-                    log_action("Agent2", "delete_guideline", f"id={gid}")
+                    log_change("Agent2", "delete_guideline", f"id={gid}", before=removed, after=None)
 
 
 class BuildGuidelinesTab(QWidget):
@@ -1815,6 +1830,10 @@ class DomainQATab(QWidget):
             qid_item = self.table.item(row, 0)
             if qid_item:
                 qids_to_remove.add(qid_item.text().strip())
+        removed_questions = [
+            dict(q) for q in self._questions
+            if (q.get("id") or q.get("question_id")) in qids_to_remove
+        ]
         self._questions = [
             q for q in self._questions
             if (q.get("id") or q.get("question_id")) not in qids_to_remove
@@ -1824,7 +1843,7 @@ class DomainQATab(QWidget):
             q["id"] = qid
             q["question_id"] = qid
         self._refresh_table()
-        log_action("Agent2/QA", "remove_question", f"removed_count={len(selected_rows)}")
+        log_change("Agent2/QA", "remove_question", f"removed_count={len(removed_questions)}", before=removed_questions, after=None)
 
     def _refresh_table(self) -> None:
         self.table.setSortingEnabled(False)

@@ -122,3 +122,9 @@ The application settings live in `Controller/run_config.json`. Key parameters in
 ## 📝 User Action Logging
 
 Every user interaction (button clicks, LLM prompt executions, file loads, pipeline runs, and tab switches) is recorded in pipe-delimited format inside the active `output/` folder (e.g. `output/user_actions.log` or `output/gui_run/user_actions.log`). Log entries capture all active UI configuration parameters (`output_dir`, `case_models_dir`, `language_name`, `domain_identifier`, `domain_description`, `model`, `base_url`, `min_recurrence_threshold`, `max_concurrent_cases`, `target_agent`).
+
+Every data-modifying action (e.g. `edit_row`, `edit_fragment_row`, `change_status`, `update_feedback`, `update_general_note`, `clear_*`, `map_fragment`, `unmap_fragment`, `undo`, `scoring_schema_change`, guideline/segment add/edit/delete, inline table cell edits) also records the state **before and after** the change, e.g.:
+
+```
+2026-11-30 09:44:35 | Agent3 | edit_row | guideline=G3 | changed=[status, notes] | before={"notes": "", "status": "Satisfied"} | after={"notes": "missing", "status": "Not-Satisfied"}
+```

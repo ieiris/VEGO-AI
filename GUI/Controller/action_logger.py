@@ -12,6 +12,7 @@ Log entries are written in a pipe-delimited format for easy parsing:
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import traceback
@@ -214,3 +215,40 @@ def log_action(tab: str, action: str, details: str = "", params: Optional[Dict[s
             f"Reason: {exc}\n\n"
             f"{traceback.format_exc().strip()}"
         )
+
+
+def _to_json(value: Any) -> str:
+    """Serialize a value to a single-line JSON string (newlines escaped)."""
+    try:
+        return json.dumps(value, ensure_ascii=False, default=str, sort_keys=isinstance(value, dict))
+    except Exception:
+        return repr(value)
+
+
+def format_change(before: Any, after: Any) -> str:
+    """Build a ``changed=[...] | before=... | after=...`` string.
+
+    When both values are dicts, only the keys whose values actually differ are
+    included in ``before`` / ``after`` and listed in ``changed``.  Otherwise
+    the full values are written.
+    """
+    if isinstance(before, dict) and isinstance(after, dict):
+        keys = list(dict.fromkeys(list(before.keys()) + list(after.keys())))
+        changed = [k for k in keys if before.get(k) != after.get(k)]
+        b = {k: before.get(k) for k in changed}
+        a = {k: after.get(k) for k in changed}
+        return f"changed=[{', '.join(map(str, changed))}] | before={_to_json(b)} | after={_to_json(a)}"
+    return f"before={_to_json(before)} | after={_to_json(after)}"
+
+
+def log_change(tab: str, action: str, details: str = "", before: Any = None, after: Any = None,
+               params: Optional[Dict[str, Any]] = None) -> None:
+    """Log a modifying user action together with its before / after values.
+
+    Example output::
+
+        2026-11-30 09:45:00 | Agent3 | edit_row | guideline=G3 | changed=[status, notes]
+        | before={"notes": "", "status": "Satisfied"} | after={"notes": "fix", "status": "Not-Satisfied"}
+    """
+    change = format_change(before, after)
+    log_action(tab, action, f"{details} | {change}" if details else change, params=params)

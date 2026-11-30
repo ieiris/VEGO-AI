@@ -43,7 +43,7 @@ from PySide6.QtWidgets import (
 from agent_controllers import Agent1Controller
 from agent1_language_advisor import make_language_question_id
 from GUI_Common import ConfigPanel, LabeledTextBox, LLMWorker, OutputPane, format_prompt_preview
-from action_logger import log_action
+from action_logger import log_action, log_change
 
 
 TABLE_STYLE = """
@@ -338,6 +338,7 @@ class TemplateEditorWidget(QGroupBox):
         if idx < 0 or not isinstance(g, dict):
             return
 
+        before = dict(g)
         if col == 0:
             g["id"] = text
             g["guideline_id"] = text
@@ -355,6 +356,9 @@ class TemplateEditorWidget(QGroupBox):
             g["formal_definition"] = text
             g["constructs"] = text
 
+        if before != g:
+            log_change("Agent1", "edit_cell", f"id={g.get('id', '')} | row={row} | col={col}",
+                       before=before, after=g)
         self.template_updated.emit(self._template)
 
     def _add_guideline(self) -> None:
@@ -369,7 +373,7 @@ class TemplateEditorWidget(QGroupBox):
             self._template["guidelines"].append(data)
             self.refresh_table()
             self.template_updated.emit(self._template)
-            log_action("Agent1", "add_guideline", f"id={data['id']}")
+            log_change("Agent1", "add_guideline", f"id={data['id']}", before=None, after=data)
 
     def _edit_guideline(self) -> None:
         row = self.table.currentRow()
@@ -383,10 +387,12 @@ class TemplateEditorWidget(QGroupBox):
         if dlg.exec() == QDialog.Accepted:
             updated = dlg.get_data()
             guidelines = self._template.get("guidelines", [])
+            before = dict(target)
             guidelines[idx] = {**target, **updated}
             self.refresh_table()
             self.template_updated.emit(self._template)
-            log_action("Agent1", "edit_guideline", f"id={updated.get('id', '')}")
+            log_change("Agent1", "edit_guideline", f"id={updated.get('id', '')}",
+                       before=before, after=guidelines[idx])
 
     def _delete_guideline(self) -> None:
         row = self.table.currentRow()
@@ -403,10 +409,10 @@ class TemplateEditorWidget(QGroupBox):
         )
         if reply == QMessageBox.Yes:
             guidelines = self._template.get("guidelines", [])
-            guidelines.pop(idx)
+            removed = guidelines.pop(idx)
             self.refresh_table()
             self.template_updated.emit(self._template)
-            log_action("Agent1", "delete_guideline", f"id={gid}")
+            log_change("Agent1", "delete_guideline", f"id={gid}", before=removed, after=None)
 
     def clear_mark_highlight(self) -> None:
         """Reset any temporary background mark highlights on table rows."""
@@ -979,6 +985,10 @@ class Phase2Tab(QWidget):
             qid_item = self.table.item(row, 0)
             if qid_item:
                 qids_to_remove.add(qid_item.text().strip())
+        removed_questions = [
+            dict(q) for q in self._questions
+            if (q.get("id") or q.get("question_id")) in qids_to_remove
+        ]
         self._questions = [
             q for q in self._questions
             if (q.get("id") or q.get("question_id")) not in qids_to_remove
@@ -988,7 +998,7 @@ class Phase2Tab(QWidget):
             q["id"] = qid
             q["question_id"] = qid
         self._refresh_table()
-        log_action("Agent1/Phase2", "remove_question", f"removed_count={len(selected_rows)}")
+        log_change("Agent1/Phase2", "remove_question", f"removed_count={len(removed_questions)}", before=removed_questions, after=None)
 
     def _refresh_table(self) -> None:
         self.table.setSortingEnabled(False)
