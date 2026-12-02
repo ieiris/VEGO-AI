@@ -19,6 +19,7 @@ import re
 import urllib.request
 import zlib
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 _GUI_DIR = Path(__file__).resolve().parent.parent
@@ -32,7 +33,7 @@ from agent_controllers import Agent3Controller
 
 
 from PySide6.QtCore import QByteArray, QItemSelection, QItemSelectionModel, QTimer, Qt, QThread, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QKeySequence, QPainter, QPixmap
+from PySide6.QtGui import QColor, QFont, QImage, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QComboBox,
@@ -63,15 +64,65 @@ from PySide6.QtWidgets import (
 from action_logger import log_action, log_change, set_log_output_dir
 
 
+_START_UML_RE = re.compile(r"^\s*@start\w+\b", re.IGNORECASE)
+_END_UML_RE = re.compile(r"^\s*@end\w+\b", re.IGNORECASE)
+
+
+def split_puml_diagrams(text: str) -> list[str]:
+    """Split a PlantUML source string into individual @start...@end diagram blocks.
+
+    Returns a list of non-empty diagram strings in document order.
+    If the text contains no @start... directives, returns [cleaned_text].
+    """
+    if not text or not text.strip():
+        return []
+
+    lines = [ln for ln in text.splitlines() if not ln.strip().startswith("```")]
+    blocks: list[str] = []
+    current: list[str] | None = None
+
+    for line in lines:
+        if _START_UML_RE.match(line):
+            if current:
+                block_text = "\n".join(current).strip()
+                if block_text:
+                    blocks.append(block_text)
+            current = [line]
+        elif _END_UML_RE.match(line):
+            if current is not None:
+                current.append(line)
+                block_text = "\n".join(current).strip()
+                if block_text:
+                    blocks.append(block_text)
+                current = None
+        else:
+            if current is not None:
+                current.append(line)
+
+    if current:
+        block_text = "\n".join(current).strip()
+        if block_text:
+            blocks.append(block_text)
+
+    if blocks:
+        return blocks
+
+    cleaned = "\n".join(lines).strip()
+    return [cleaned] if cleaned else []
+
+
 class PlantUMLDiagramWorker(QThread):
-    """Asynchronously fetches PlantUML diagram with multi-tier failover and error recovery.
+    """Asynchronously fetches PlantUML diagram(s) with multi-tier failover and error recovery.
+
+    Supports files containing multiple @startuml...@enduml blocks by rendering each
+    diagram independently (in parallel) and returning them in document order.
 
     If a 400 Bad Request or syntax error occurs on annotated PUML, it automatically
     sanitizes the code, strips conflicting annotations, and retries across Kroki and
     official PlantUML servers until a valid diagram is produced.
     """
 
-    image_loaded = Signal(int, QByteArray)
+    images_loaded = Signal(int, list)
     error = Signal(int, str)
 
     def __init__(
@@ -94,12 +145,10 @@ class PlantUMLDiagramWorker(QThread):
     def _is_cancelled(self) -> bool:
         return self._cancelled or self.isInterruptionRequested()
 
-    def run(self):
+    def _render_single_diagram(self, puml_text: str, raw_puml_text: str) -> bytes | None:
+        """Render a single PlantUML diagram block with progressive failover candidates."""
         if self._is_cancelled():
-            return
-        if not self.puml_text or not self.puml_text.strip():
-            self.error.emit(self.request_id, "No model text provided.")
-            return
+            return None
 
         # Prepare progressive candidate texts:
         # Candidate 1: Annotated text as requested
@@ -108,7 +157,7 @@ class PlantUMLDiagramWorker(QThread):
         # Candidate 4: Normalized raw model text
         candidates: list[str] = []
 
-        c1 = self.puml_text.strip()
+        c1 = puml_text.strip()
         if c1:
             candidates.append(c1)
 
@@ -116,7 +165,7 @@ class PlantUMLDiagramWorker(QThread):
         if c2 and c2 not in candidates:
             candidates.append(c2)
 
-        c3 = self._strip_annotations(self.raw_puml_text or c1)
+        c3 = self._strip_annotations(raw_puml_text or c1)
         c3 = self._sanitize_puml(c3)
         if c3 and c3 not in candidates:
             candidates.append(c3)
@@ -126,27 +175,85 @@ class PlantUMLDiagramWorker(QThread):
             candidates.append(c4)
 
         max_attempts = 3
-        last_error = ""
-
         for attempt in range(1, max_attempts + 1):
             for puml in candidates:
                 if self._is_cancelled():
-                    return
+                    return None
                 raw_bytes = self._try_render_all_endpoints(puml)
                 if self._is_cancelled():
-                    return
+                    return None
                 if raw_bytes:
-                    self.image_loaded.emit(self.request_id, QByteArray(raw_bytes))
-                    return
+                    return raw_bytes
 
             if attempt < max_attempts and not self._is_cancelled():
                 self.msleep(300 * attempt)
 
-        if not self._is_cancelled():
+        return None
+
+    def run(self):
+        if self._is_cancelled():
+            return
+        if not self.puml_text or not self.puml_text.strip():
+            self.error.emit(self.request_id, "No model text provided.")
+            return
+
+        diagrams = split_puml_diagrams(self.puml_text)
+        if not diagrams:
+            self.error.emit(self.request_id, "No model text provided.")
+            return
+
+        raw_diagrams = split_puml_diagrams(self.raw_puml_text)
+
+        if len(diagrams) == 1:
+            raw_block = raw_diagrams[0] if raw_diagrams else diagrams[0]
+            raw_bytes = self._render_single_diagram(diagrams[0], raw_block)
+            if self._is_cancelled():
+                return
+            if raw_bytes:
+                self.images_loaded.emit(self.request_id, [QByteArray(raw_bytes)])
+                return
             self.error.emit(
                 self.request_id,
-                f"Rendering failed after retries: {last_error or 'Unable to fetch diagram from rendering servers.'}",
+                "Rendering failed after retries: Unable to fetch diagram from rendering servers.",
             )
+            return
+
+        # Multiple diagrams: render each diagram independently in parallel and preserve order
+        paired_inputs = [
+            (
+                diag,
+                raw_diagrams[idx] if len(raw_diagrams) == len(diagrams) else diag,
+            )
+            for idx, diag in enumerate(diagrams)
+        ]
+
+        results: list[bytes | None] = [None] * len(paired_inputs)
+        max_workers = min(4, len(paired_inputs))
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = {
+                executor.submit(self._render_single_diagram, d_text, r_text): idx
+                for idx, (d_text, r_text) in enumerate(paired_inputs)
+            }
+            for fut, idx in futures.items():
+                if self._is_cancelled():
+                    return
+                try:
+                    results[idx] = fut.result()
+                except Exception:
+                    results[idx] = None
+
+        if self._is_cancelled():
+            return
+
+        if not any(results):
+            self.error.emit(
+                self.request_id,
+                "Rendering failed after retries: Unable to fetch diagrams from rendering servers.",
+            )
+            return
+
+        payloads = [QByteArray(b) if b else None for b in results]
+        self.images_loaded.emit(self.request_id, payloads)
 
     @staticmethod
     def _is_plantuml_error_svg(data: bytes) -> bool:
@@ -262,9 +369,9 @@ class PlantUMLDiagramWorker(QThread):
                 continue
             lines.append(line)
         cleaned = "\n".join(lines).strip()
-        if not cleaned.lower().startswith("@startuml"):
+        if not _START_UML_RE.match(cleaned):
             cleaned = "@startuml\n" + cleaned
-        if not cleaned.lower().endswith("@enduml"):
+        if not re.search(r"@end\w+\s*$", cleaned, re.IGNORECASE):
             cleaned = cleaned + "\n@enduml"
         return cleaned
 
@@ -2131,6 +2238,15 @@ class Agent3Tab(QWidget):
         if not has_explicit_selection:
             return puml_text
 
+        # If the file contains multiple @startuml...@enduml diagrams, annotate each independently
+        diagram_blocks = split_puml_diagrams(puml_text)
+        if len(diagram_blocks) > 1:
+            annotated_blocks = [
+                self._build_annotated_puml(block, selected_gids=selected_gids, selected_ufs=selected_ufs)
+                for block in diagram_blocks
+            ]
+            return "\n\n".join(annotated_blocks)
+
         lines = puml_text.split("\n")
 
         # Inline "(Name)" use-case injection is only safe in genuine Use Case diagrams.
@@ -3169,6 +3285,8 @@ class Agent3Tab(QWidget):
             self.original_pixmap = self._diagram_cache[puml_text]
             self._current_rendered_text = puml_text
             self._apply_zoom()
+            if self._diag_float and not self._diag_float.isHidden():
+                self._diag_float.update_pixmap(self.original_pixmap)
             return
 
         # 3. Skip if an in-flight render is already fetching this exact diagram
@@ -3182,7 +3300,10 @@ class Agent3Tab(QWidget):
         self._pending_puml_text = puml_text
         self._render_request_id += 1
         req_id = self._render_request_id
-        self.diagram_label.setText("Rendering diagram…")
+        num_diagrams = len(split_puml_diagrams(puml_text))
+        self.diagram_label.setText(
+            f"Rendering {num_diagrams} diagrams…" if num_diagrams > 1 else "Rendering diagram…"
+        )
 
         # Never call QThread.terminate() on a Python thread (causes native C++ crashes
         # on Windows when killed mid-GIL or mid-socket/SSL call). Instead, cancel
@@ -3191,7 +3312,7 @@ class Agent3Tab(QWidget):
             old_worker = self.diagram_worker
             old_worker.cancel()
             try:
-                old_worker.image_loaded.disconnect(self._on_diagram_loaded)
+                old_worker.images_loaded.disconnect(self._on_diagram_loaded)
                 old_worker.error.disconnect(self._on_diagram_error)
             except (RuntimeError, TypeError):
                 pass
@@ -3202,7 +3323,7 @@ class Agent3Tab(QWidget):
         worker = PlantUMLDiagramWorker(
             puml_text, raw_puml_text=raw_puml, request_id=req_id, parent=self
         )
-        worker.image_loaded.connect(self._on_diagram_loaded)
+        worker.images_loaded.connect(self._on_diagram_loaded)
         worker.error.connect(self._on_diagram_error)
         self.diagram_worker = worker
         worker.start()
@@ -3212,10 +3333,12 @@ class Agent3Tab(QWidget):
             self._retiring_workers.remove(worker)
         worker.deleteLater()
 
-    def _on_diagram_loaded(self, request_id: int, raw_bytes: QByteArray) -> None:
-        if request_id != self._render_request_id:
-            return
+    @staticmethod
+    def _bytes_to_pixmap(raw_bytes: QByteArray | None) -> QPixmap:
+        """Convert SVG or raster (PNG/JPG) bytes into a QPixmap."""
         pix = QPixmap()
+        if not raw_bytes or raw_bytes.isEmpty():
+            return pix
 
         # 1. Try rendering SVG if bytes contain XML/SVG data
         is_svg = (
@@ -3242,6 +3365,77 @@ class Agent3Tab(QWidget):
         # 2. Fallback to standard raster (PNG/JPG) loader
         if pix.isNull():
             pix.loadFromData(raw_bytes)
+
+        return pix
+
+    @staticmethod
+    def _make_diagram_error_pixmap(index: int) -> QPixmap:
+        """Create a placeholder pixmap when one diagram in a multi-diagram file fails."""
+        w, h = 360, 200
+        img = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
+        img.fill(QColor("#FFF8F8"))
+        p = QPainter(img)
+        p.setPen(QPen(QColor("#E57373"), 2))
+        p.drawRect(1, 1, w - 2, h - 2)
+        p.setPen(QColor("#C62828"))
+        p.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        p.drawText(img.rect(), Qt.AlignCenter, f"Diagram #{index + 1}\nFailed to render")
+        p.end()
+        return QPixmap.fromImage(img)
+
+    @staticmethod
+    def _compose_side_by_side(pixmaps: list[QPixmap]) -> QPixmap:
+        """Composite multiple diagram pixmaps horizontally side-by-side onto a white canvas."""
+        if not pixmaps:
+            return QPixmap()
+        if len(pixmaps) == 1:
+            return pixmaps[0]
+
+        margin = 16
+        gap = 36
+        total_w = margin * 2 + sum(p.width() for p in pixmaps) + gap * (len(pixmaps) - 1)
+        max_h = max(p.height() for p in pixmaps)
+        total_h = margin * 2 + max_h
+
+        canvas = QImage(total_w, total_h, QImage.Format_ARGB32_Premultiplied)
+        canvas.fill(Qt.white)
+
+        painter = QPainter(canvas)
+        x = margin
+        divider_pen = QPen(QColor("#CFD8DC"), 1)
+        for idx, pm in enumerate(pixmaps):
+            painter.drawPixmap(x, margin, pm)
+            x += pm.width()
+            if idx < len(pixmaps) - 1:
+                div_x = x + gap // 2
+                painter.setPen(divider_pen)
+                painter.drawLine(div_x, margin, div_x, total_h - margin)
+                x += gap
+        painter.end()
+
+        return QPixmap.fromImage(canvas)
+
+    def _on_diagram_loaded(self, request_id: int, raw_list: list) -> None:
+        if request_id != self._render_request_id:
+            return
+
+        if not raw_list:
+            self.diagram_label.setText("Failed to parse diagram image.")
+            return
+
+        if len(raw_list) == 1:
+            pix = self._bytes_to_pixmap(raw_list[0])
+        else:
+            pixmaps: list[QPixmap] = []
+            any_valid = False
+            for idx, raw_bytes in enumerate(raw_list):
+                pm = self._bytes_to_pixmap(raw_bytes)
+                if not pm.isNull():
+                    any_valid = True
+                    pixmaps.append(pm)
+                else:
+                    pixmaps.append(self._make_diagram_error_pixmap(idx))
+            pix = self._compose_side_by_side(pixmaps) if any_valid else QPixmap()
 
         if not pix.isNull():
             self.original_pixmap = pix
