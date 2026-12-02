@@ -1860,7 +1860,7 @@ class Agent3Tab(QWidget):
             self._load_aggregate_file(agg_path / curr_agg)
 
         if self.model_combo.count() > 0:
-            self._on_model_selected(self.model_combo.currentText())
+            self._on_model_selected(self.model_combo.currentText(), sync_case=False)
 
     def _auto_export_per_case(self, out_dir: str) -> None:
         out_path = Path(out_dir)
@@ -2615,9 +2615,30 @@ class Agent3Tab(QWidget):
 
     # ── Selection Event Handlers ──
 
-    def _on_model_selected(self, model_name: str) -> None:
+    def _on_model_selected(self, model_name: str, sync_case: bool = True) -> None:
         if not model_name:
             return
+
+        # Auto-select matching Case (.json) in aggregate_combo (e.g. group12.txt -> group12.json)
+        if sync_case and self.aggregate_combo.count() > 0:
+            model_stem = Path(model_name).stem.lower()
+            matched_agg_idx = -1
+            for idx in range(self.aggregate_combo.count()):
+                item_text = self.aggregate_combo.itemText(idx)
+                if Path(item_text).stem.lower() == model_stem:
+                    matched_agg_idx = idx
+                    break
+            if matched_agg_idx >= 0 and matched_agg_idx != self.aggregate_combo.currentIndex():
+                matched_agg_name = self.aggregate_combo.itemText(matched_agg_idx)
+                self.aggregate_combo.blockSignals(True)
+                self.aggregate_combo.setCurrentIndex(matched_agg_idx)
+                self.aggregate_combo.blockSignals(False)
+                log_action("Agent3", "case_select", f"aggregate={matched_agg_name}")
+                out_dir = self.output_dir_edit.text().strip()
+                agg_path = Path(out_dir) / "aggregate" / matched_agg_name
+                if agg_path.exists():
+                    self._load_aggregate_file(agg_path)
+
         m_dir = self.models_dir_edit.text().strip()
         if not m_dir:
             return
@@ -2650,22 +2671,29 @@ class Agent3Tab(QWidget):
         if agg_path.exists():
             self._load_aggregate_file(agg_path)
 
-        # Auto select matching model
-        cid = agg_name.replace(".json", "")
+        # Auto select matching model (prefer exact stem match over prefix match)
+        cid = Path(agg_name).stem
+        cid_lower = cid.lower()
         matched_idx = -1
         for idx in range(self.model_combo.count()):
             item_text = self.model_combo.itemText(idx)
-            if item_text.startswith(cid):
+            if Path(item_text).stem.lower() == cid_lower:
                 matched_idx = idx
                 break
+        if matched_idx < 0:
+            for idx in range(self.model_combo.count()):
+                item_text = self.model_combo.itemText(idx)
+                if item_text.startswith(cid):
+                    matched_idx = idx
+                    break
 
         if matched_idx >= 0:
             self.model_combo.blockSignals(True)
             self.model_combo.setCurrentIndex(matched_idx)
             self.model_combo.blockSignals(False)
-            self._on_model_selected(self.model_combo.itemText(matched_idx))
+            self._on_model_selected(self.model_combo.itemText(matched_idx), sync_case=False)
         elif self.model_combo.count() > 0:
-            self._on_model_selected(self.model_combo.currentText())
+            self._on_model_selected(self.model_combo.currentText(), sync_case=False)
 
     # ── Load Aggregate File ──
 
