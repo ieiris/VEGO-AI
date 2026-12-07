@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -477,50 +478,365 @@ class ScoringSchemaDialog(QDialog):
 
 
 # ---------------------------------------------------------------------------
-# Material Design button helper
+# Material Design 3 (M3) Design Tokens & Component Helpers
 # ---------------------------------------------------------------------------
 
-_MD_BTN_STYLE = """
-    QPushButton {
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.4px;
-        padding: 3px 10px;
-        border-radius: 4px;
+_M3_PRIMARY            = "#1A73E8"
+_M3_PRIMARY_HOVER      = "#1557B0"
+_M3_PRIMARY_PRESSED    = "#124896"
+_M3_ON_PRIMARY         = "#FFFFFF"
+_M3_PRIMARY_CONTAINER  = "#D3E3FD"
+_M3_ON_PRIMARY_CONT    = "#041E49"
+
+_M3_SECONDARY_CONT     = "#E8EDF5"
+_M3_SECONDARY_HOVER    = "#DCE4F0"
+_M3_SECONDARY_PRESSED  = "#CEDAE9"
+_M3_ON_SECONDARY_CONT  = "#1D2939"
+
+_M3_SURFACE_CONTAINER  = "#F3F6FC"
+_M3_SURFACE_LOWEST     = "#FFFFFF"
+_M3_ON_SURFACE         = "#1F1F1F"
+_M3_ON_SURFACE_VARIANT = "#444746"
+_M3_OUTLINE            = "#74777F"
+_M3_OUTLINE_VARIANT    = "#D0D7DE"
+
+_M3_SUCCESS            = "#146C2E"
+_M3_SUCCESS_CONTAINER  = "#C4EED0"
+_M3_ON_SUCCESS_CONT    = "#072711"
+_M3_WARNING            = "#B06000"
+_M3_ERROR              = "#B3261E"
+_M3_ERROR_CONTAINER    = "#F9DEDC"
+
+
+def _m3_divider() -> QFrame:
+    """Create a subtle Material Design 3 vertical hairline divider."""
+    line = QFrame()
+    line.setFrameShape(QFrame.VLine)
+    line.setFixedWidth(1)
+    line.setFixedHeight(20)
+    line.setStyleSheet(f"background-color: {_M3_OUTLINE_VARIANT}; border: none;")
+    return line
+
+
+def _m3_surface_card(radius: int = 12) -> QFrame:
+    """Create a Material Design 3 tonal surface container card."""
+    card = QFrame()
+    card.setObjectName("m3Card")
+    card.setStyleSheet(
+        f"""
+        QFrame#m3Card {{
+            background-color: {_M3_SURFACE_CONTAINER};
+            border: 1px solid #E1E6EE;
+            border-radius: {radius}px;
+        }}
+        """
+    )
+    return card
+
+
+_M3_COMBO_STYLE = f"""
+    QComboBox {{
+        font-family: "Segoe UI", "Inter", sans-serif;
+        font-size: 12px;
+        font-weight: 500;
+        color: {_M3_ON_SURFACE};
+        background-color: {_M3_SURFACE_LOWEST};
+        border: 1px solid {_M3_OUTLINE_VARIANT};
+        border-radius: 8px;
+        padding: 3px 26px 3px 10px;
+        min-height: 22px;
+    }}
+    QComboBox:hover {{
+        border-color: {_M3_OUTLINE};
+        background-color: #FAFBFD;
+    }}
+    QComboBox:focus {{
+        border: 1.5px solid {_M3_PRIMARY};
+    }}
+    QComboBox::drop-down {{
+        subcontrol-origin: padding;
+        subcontrol-position: top right;
+        width: 22px;
         border: none;
-        min-height: 24px;
-        max-height: 24px;
-    }
-    QPushButton:hover   { opacity: 0.88; }
-    QPushButton:pressed { padding-top: 4px; padding-bottom: 2px; }
-    QPushButton:disabled { color: #9e9e9e; background: #e0e0e0; }
+        border-top-right-radius: 8px;
+        border-bottom-right-radius: 8px;
+    }}
+    QComboBox QAbstractItemView {{
+        background-color: {_M3_SURFACE_LOWEST};
+        color: {_M3_ON_SURFACE};
+        border: 1px solid {_M3_OUTLINE_VARIANT};
+        border-radius: 8px;
+        selection-background-color: {_M3_PRIMARY_CONTAINER};
+        selection-color: {_M3_ON_PRIMARY_CONT};
+        padding: 4px;
+        outline: none;
+    }}
 """
 
-def _md_btn(text: str, color: str = "#1976D2", text_color: str = "#ffffff") -> QPushButton:
-    """Create a compact Material Design filled button."""
+_M3_SEARCH_STYLE = f"""
+    QLineEdit {{
+        font-family: "Segoe UI", "Inter", sans-serif;
+        font-size: 12px;
+        color: {_M3_ON_SURFACE};
+        background-color: {_M3_SURFACE_CONTAINER};
+        border: 1px solid {_M3_OUTLINE_VARIANT};
+        border-radius: 15px;
+        padding: 4px 12px;
+        min-height: 22px;
+    }}
+    QLineEdit:hover {{
+        background-color: #EDF2FA;
+        border-color: {_M3_OUTLINE};
+    }}
+    QLineEdit:focus {{
+        background-color: {_M3_SURFACE_LOWEST};
+        border: 1.5px solid {_M3_PRIMARY};
+    }}
+"""
+
+_M3_TAB_STYLE = f"""
+    QTabWidget::pane {{
+        border: 1px solid #E1E6EE;
+        border-radius: 12px;
+        background-color: {_M3_SURFACE_LOWEST};
+        top: -1px;
+    }}
+    QTabBar::tab {{
+        font-family: "Segoe UI", "Inter", sans-serif;
+        font-size: 12px;
+        font-weight: 500;
+        color: {_M3_ON_SURFACE_VARIANT};
+        background-color: transparent;
+        border: none;
+        border-bottom: 2px solid transparent;
+        padding: 7px 16px;
+        margin-right: 4px;
+    }}
+    QTabBar::tab:hover {{
+        color: {_M3_ON_SURFACE};
+        background-color: #E8EDF5;
+        border-top-left-radius: 8px;
+        border-top-right-radius: 8px;
+    }}
+    QTabBar::tab:selected {{
+        color: {_M3_PRIMARY};
+        font-weight: 600;
+        border-bottom: 2.5px solid {_M3_PRIMARY};
+    }}
+"""
+
+
+def _md_btn(text: str, color: str = _M3_PRIMARY, text_color: str = _M3_ON_PRIMARY) -> QPushButton:
+    """Create a Material Design 3 Filled pill button (high emphasis)."""
     btn = QPushButton(text)
     btn.setStyleSheet(
-        _MD_BTN_STYLE +
-        f"QPushButton {{ background: {color}; color: {text_color}; }}"
-        f"QPushButton:hover {{ background: {color}CC; }}"
+        f"""
+        QPushButton {{
+            font-family: "Segoe UI", "Inter", sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+            padding: 0 14px;
+            border-radius: 14px;
+            border: none;
+            min-height: 28px;
+            max-height: 28px;
+            background-color: {color};
+            color: {text_color};
+        }}
+        QPushButton:hover {{
+            background-color: {color}DF;
+        }}
+        QPushButton:pressed {{
+            background-color: {color}BF;
+        }}
+        QPushButton:disabled {{
+            color: #9AA0A6;
+            background-color: #E8EAED;
+        }}
+        """
     )
     btn.setCursor(Qt.PointingHandCursor)
     return btn
 
 
-def _md_btn_outlined(text: str, color: str = "#1976D2") -> QPushButton:
-    """Create a compact Material Design outlined (text-style) button."""
+def _md_btn_tonal(
+    text: str,
+    bg_color: str = _M3_SECONDARY_CONT,
+    text_color: str = _M3_ON_SECONDARY_CONT,
+    hover_color: str = _M3_SECONDARY_HOVER,
+    pressed_color: str = _M3_SECONDARY_PRESSED,
+) -> QPushButton:
+    """Create a Material Design 3 Filled Tonal pill button (medium-high emphasis)."""
     btn = QPushButton(text)
     btn.setStyleSheet(
         f"""
         QPushButton {{
-            font-size: 11px; font-weight: 600; letter-spacing: 0.4px;
-            padding: 3px 10px; border-radius: 4px; min-height: 24px; max-height: 24px;
-            border: 1px solid {color}; background: transparent; color: {color};
+            font-family: "Segoe UI", "Inter", sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+            padding: 0 14px;
+            border-radius: 14px;
+            border: none;
+            min-height: 28px;
+            max-height: 28px;
+            background-color: {bg_color};
+            color: {text_color};
         }}
-        QPushButton:hover   {{ background: {color}18; }}
-        QPushButton:pressed {{ background: {color}30; }}
-        QPushButton:disabled {{ color: #9e9e9e; border-color: #9e9e9e; }}
+        QPushButton:hover {{
+            background-color: {hover_color};
+        }}
+        QPushButton:pressed {{
+            background-color: {pressed_color};
+        }}
+        QPushButton:disabled {{
+            color: #9AA0A6;
+            background-color: #EEF0F3;
+        }}
+        """
+    )
+    btn.setCursor(Qt.PointingHandCursor)
+    return btn
+
+
+def _md_btn_outlined(text: str, color: str = _M3_PRIMARY) -> QPushButton:
+    """Create a Material Design 3 Outlined pill button (medium emphasis)."""
+    btn = QPushButton(text)
+    btn.setStyleSheet(
+        f"""
+        QPushButton {{
+            font-family: "Segoe UI", "Inter", sans-serif;
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 0.2px;
+            padding: 0 13px;
+            border-radius: 14px;
+            min-height: 26px;
+            max-height: 26px;
+            border: 1px solid {_M3_OUTLINE_VARIANT};
+            background-color: {_M3_SURFACE_LOWEST};
+            color: {color};
+        }}
+        QPushButton:hover {{
+            background-color: {color}14;
+            border-color: {color}88;
+        }}
+        QPushButton:pressed {{
+            background-color: {color}24;
+            border-color: {color};
+        }}
+        QPushButton:checked {{
+            background-color: {_M3_PRIMARY_CONTAINER};
+            color: {_M3_ON_PRIMARY_CONT};
+            border-color: {_M3_PRIMARY};
+            font-weight: 600;
+        }}
+        QPushButton:disabled {{
+            color: #9AA0A6;
+            border-color: #E0E3E7;
+            background-color: #F6F8FA;
+        }}
+        """
+    )
+    btn.setCursor(Qt.PointingHandCursor)
+    return btn
+
+
+def _md_btn_segmented(
+    text: str,
+    position: str = "middle",
+    color: str = _M3_ON_SURFACE,
+    checkable: bool = False,
+) -> QPushButton:
+    """Create one segment of a Material Design 3 Segmented Button group.
+
+    position: 'left' | 'middle' | 'right' | 'single'
+    """
+    r = "14px"
+    if position == "left":
+        radii = f"border-top-left-radius: {r}; border-bottom-left-radius: {r}; border-top-right-radius: 0; border-bottom-right-radius: 0;"
+        border_right = "border-right: none;"
+    elif position == "right":
+        radii = f"border-top-left-radius: 0; border-bottom-left-radius: 0; border-top-right-radius: {r}; border-bottom-right-radius: {r};"
+        border_right = ""
+    elif position == "single":
+        radii = f"border-radius: {r};"
+        border_right = ""
+    else:
+        radii = "border-radius: 0;"
+        border_right = "border-right: none;"
+
+    btn = QPushButton(text)
+    if checkable:
+        btn.setCheckable(True)
+    btn.setStyleSheet(
+        f"""
+        QPushButton {{
+            font-family: "Segoe UI", "Inter", sans-serif;
+            font-size: 12px;
+            font-weight: 500;
+            padding: 0 11px;
+            min-height: 26px;
+            max-height: 26px;
+            border: 1px solid {_M3_OUTLINE_VARIANT};
+            {border_right}
+            {radii}
+            background-color: {_M3_SURFACE_LOWEST};
+            color: {color};
+        }}
+        QPushButton:hover {{
+            background-color: {_M3_SECONDARY_CONT};
+        }}
+        QPushButton:pressed {{
+            background-color: {_M3_SECONDARY_HOVER};
+        }}
+        QPushButton:checked {{
+            background-color: {_M3_PRIMARY_CONTAINER};
+            color: {_M3_ON_PRIMARY_CONT};
+            border-color: {_M3_PRIMARY};
+            font-weight: 600;
+        }}
+        QPushButton:disabled {{
+            color: #9AA0A6;
+            background-color: #F6F8FA;
+        }}
+        """
+    )
+    btn.setCursor(Qt.PointingHandCursor)
+    return btn
+
+
+def _md_chip_toggle(text: str) -> QPushButton:
+    """Create a Material Design 3 Filter Chip toggle button."""
+    btn = QPushButton(text)
+    btn.setCheckable(True)
+    btn.setStyleSheet(
+        f"""
+        QPushButton {{
+            font-family: "Segoe UI", "Inter", sans-serif;
+            font-size: 12px;
+            font-weight: 500;
+            padding: 0 12px;
+            min-height: 26px;
+            max-height: 26px;
+            border-radius: 8px;
+            border: 1px solid {_M3_OUTLINE_VARIANT};
+            background-color: {_M3_SURFACE_LOWEST};
+            color: {_M3_ON_SURFACE_VARIANT};
+        }}
+        QPushButton:hover {{
+            background-color: {_M3_SECONDARY_CONT};
+        }}
+        QPushButton:checked {{
+            background-color: {_M3_SUCCESS_CONTAINER};
+            color: {_M3_ON_SUCCESS_CONT};
+            border: 1px solid #81C995;
+            font-weight: 600;
+        }}
+        QPushButton:checked:hover {{
+            background-color: #B2E5C1;
+        }}
         """
     )
     btn.setCursor(Qt.PointingHandCursor)
@@ -1002,14 +1318,14 @@ class RowEditDialog(QDialog):
 
 _COMPLIANCE_LEGEND_HTML = (
     "&nbsp;"
-    "<span style='background:#C8E6C9; color:#1B5E20; padding:1px 4px; "
-    "border-radius:3px; font-size:10px;'>■ Satisfied</span>&nbsp;"
-    "<span style='background:#FFB74D; color:#E65100; padding:1px 4px; "
-    "border-radius:3px; font-size:10px;'>■ Partial</span>&nbsp;"
-    "<span style='background:#FFCDD2; color:#B71C1C; padding:1px 4px; "
-    "border-radius:3px; font-size:10px;'>■ Not-Satisfied</span>&nbsp;"
-    "<span style='background:#E1BEE7; color:#6A1B9A; padding:1px 4px; "
-    "border-radius:3px; font-size:10px;'>■ Fragment</span>"
+    "<span style='background:#C4EED0; color:#072711; padding:2px 8px; "
+    "border-radius:9px; font-size:11px; font-weight:500;'>● Satisfied</span>&nbsp;"
+    "<span style='background:#FEEFC3; color:#7A4100; padding:2px 8px; "
+    "border-radius:9px; font-size:11px; font-weight:500;'>● Partial</span>&nbsp;"
+    "<span style='background:#F9DEDC; color:#8C1D18; padding:2px 8px; "
+    "border-radius:9px; font-size:11px; font-weight:500;'>● Not-Satisfied</span>&nbsp;"
+    "<span style='background:#EADDFF; color:#381E72; padding:2px 8px; "
+    "border-radius:9px; font-size:11px; font-weight:500;'>● Fragment</span>"
 )
 
 
@@ -1045,40 +1361,58 @@ class DiagramFloatWindow(QDialog):
         self._last_single_index: int = current_index if current_index >= 0 else 0
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(4)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
 
-        # Toolbar
-        toolbar = QHBoxLayout()
-        toolbar.setSpacing(4)
-        btn_out   = _md_btn_outlined("−", "#455A64"); btn_out.setFixedWidth(28)
-        btn_reset = _md_btn_outlined("1:1", "#455A64"); btn_reset.setFixedWidth(36)
-        btn_in    = _md_btn_outlined("+", "#455A64"); btn_in.setFixedWidth(28)
+        # Material Design 3 Toolbar Surface Card
+        toolbar_card = _m3_surface_card(radius=12)
+        toolbar = QHBoxLayout(toolbar_card)
+        toolbar.setContentsMargins(10, 6, 10, 6)
+        toolbar.setSpacing(8)
+
+        # M3 Segmented Zoom Control
+        zoom_group = QHBoxLayout()
+        zoom_group.setSpacing(0)
+        btn_out   = _md_btn_segmented("−", "left", _M3_ON_SURFACE); btn_out.setFixedWidth(34)
+        btn_reset = _md_btn_segmented("1:1", "middle", _M3_ON_SURFACE); btn_reset.setFixedWidth(44)
+        btn_in    = _md_btn_segmented("+", "right", _M3_ON_SURFACE); btn_in.setFixedWidth(34)
+        zoom_group.addWidget(btn_out)
+        zoom_group.addWidget(btn_reset)
+        zoom_group.addWidget(btn_in)
+
         self._zoom_lbl = QLabel("100%")
-        self._zoom_lbl.setFixedWidth(42)
+        self._zoom_lbl.setFixedWidth(44)
         self._zoom_lbl.setAlignment(Qt.AlignCenter)
-        self._zoom_lbl.setStyleSheet("font-size: 11px; color: #616161;")
-        btn_save = _md_btn_outlined("💾 Save PNG", "#1976D2")
+        self._zoom_lbl.setStyleSheet(
+            f"font-size: 11px; font-weight: 600; color: {_M3_ON_SURFACE_VARIANT};"
+        )
+        btn_save = _md_btn_tonal("💾 Save PNG", _M3_PRIMARY_CONTAINER, _M3_ON_PRIMARY_CONT, "#C2D7FC", "#B1CCFB")
         btn_save.clicked.connect(self._save_png)
 
-        # Multi-diagram pager controls (hidden when <= 1 diagram)
+        # M3 Segmented Multi-diagram Pager (hidden when <= 1 diagram)
         self._nav_widget = QWidget()
         nav_layout = QHBoxLayout(self._nav_widget)
         nav_layout.setContentsMargins(0, 0, 0, 0)
-        nav_layout.setSpacing(4)
-        self._btn_prev = _md_btn_outlined("◀", "#1976D2")
-        self._btn_prev.setFixedWidth(28)
+        nav_layout.setSpacing(0)
+        self._btn_prev = _md_btn_segmented("◀", "left", _M3_PRIMARY)
+        self._btn_prev.setFixedWidth(34)
         self._btn_prev.setToolTip("Previous diagram")
         self._btn_prev.clicked.connect(self._prev_diagram)
         self._page_lbl = QLabel("1 / 1")
         self._page_lbl.setAlignment(Qt.AlignCenter)
-        self._page_lbl.setStyleSheet("font-size: 11px; font-weight: 600; color: #37474F; padding: 0 4px;")
-        self._btn_next = _md_btn_outlined("▶", "#1976D2")
-        self._btn_next.setFixedWidth(28)
+        self._page_lbl.setMinimumWidth(56)
+        self._page_lbl.setStyleSheet(
+            f"font-size: 12px; font-weight: 600; color: {_M3_ON_SURFACE}; "
+            f"background-color: {_M3_SURFACE_LOWEST}; "
+            f"border-top: 1px solid {_M3_OUTLINE_VARIANT}; "
+            f"border-bottom: 1px solid {_M3_OUTLINE_VARIANT}; "
+            f"padding: 0 10px; min-height: 26px; max-height: 26px;"
+        )
+        self._btn_next = _md_btn_segmented("▶", "middle", _M3_PRIMARY)
+        self._btn_next.setFixedWidth(34)
         self._btn_next.setToolTip("Next diagram")
         self._btn_next.clicked.connect(self._next_diagram)
-        self._btn_all = _md_btn_outlined("⊞ All", "#1976D2")
-        self._btn_all.setCheckable(True)
+        self._btn_all = _md_btn_segmented("⊞ All", "right", _M3_PRIMARY, checkable=True)
         self._btn_all.setToolTip("Toggle showing all diagrams side-by-side")
         self._btn_all.clicked.connect(self._toggle_all)
         nav_layout.addWidget(self._btn_prev)
@@ -1096,25 +1430,25 @@ class DiagramFloatWindow(QDialog):
         btn_out.clicked.connect(self._zoom_out)
         btn_reset.clicked.connect(self._zoom_reset)
 
-        toolbar.addStretch(1)
-        toolbar.addWidget(btn_out)
-        toolbar.addWidget(btn_reset)
-        toolbar.addWidget(btn_in)
+        toolbar.addLayout(zoom_group)
         toolbar.addWidget(self._zoom_lbl)
-        toolbar.addSpacing(10)
+        toolbar.addWidget(_m3_divider())
         toolbar.addWidget(self._nav_widget)
-        toolbar.addSpacing(10)
+        toolbar.addStretch(1)
         toolbar.addWidget(self._legend_lbl)
         toolbar.addStretch(1)
         toolbar.addWidget(btn_save)
-        layout.addLayout(toolbar)
+        layout.addWidget(toolbar_card)
 
         # Scrollable image
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
+        self._scroll.setStyleSheet(
+            f"QScrollArea {{ border: 1px solid #E1E6EE; border-radius: 10px; background: {_M3_SURFACE_LOWEST}; }}"
+        )
         self._img_label = QLabel("No diagram.")
         self._img_label.setAlignment(Qt.AlignCenter)
-        self._img_label.setStyleSheet("background:#ffffff; color:#555;")
+        self._img_label.setStyleSheet(f"background:{_M3_SURFACE_LOWEST}; color:{_M3_ON_SURFACE_VARIANT};")
         self._scroll.setWidget(self._img_label)
         layout.addWidget(self._scroll, stretch=1)
 
@@ -1456,13 +1790,14 @@ class Agent3Tab(QWidget):
         self._max_undo_history: int = 50
 
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(6, 4, 6, 6)
-        main_layout.setSpacing(4)
+        main_layout.setContentsMargins(10, 8, 10, 10)
+        main_layout.setSpacing(8)
 
-        # ── Compact top toolbar (single row) ──────────────────────────────────
-        toolbar = QHBoxLayout()
-        toolbar.setContentsMargins(2, 2, 2, 2)
-        toolbar.setSpacing(6)
+        # ── M3 Top App Bar (Tonal Surface Container) ──────────────────────────
+        top_bar_card = _m3_surface_card(radius=12)
+        toolbar = QHBoxLayout(top_bar_card)
+        toolbar.setContentsMargins(10, 6, 10, 6)
+        toolbar.setSpacing(8)
 
         # Hidden line-edits kept for cross-tab compatibility (output_dir, models_dir)
         self.output_dir_edit = QLineEdit()
@@ -1471,69 +1806,86 @@ class Agent3Tab(QWidget):
         self.models_dir_edit = QLineEdit()
         self.models_dir_edit.hide()
 
-        # ⚙️ Settings button — opens folder config dialog
-        btn_settings = _md_btn("⚙️  Folders", "#546E7A", "#ffffff")
+        # ⚙️ Folders — M3 Tonal button
+        btn_settings = _md_btn_tonal("⚙️ Folders")
         btn_settings.setToolTip("Configure Output Folder and Case Models Folder")
         btn_settings.clicked.connect(self._open_folder_settings)
         toolbar.addWidget(btn_settings)
 
-        # Divider label
-        sep1 = QLabel("│")
-        sep1.setStyleSheet("color: #9e9e9e; font-size: 16px;")
-        toolbar.addWidget(sep1)
+        toolbar.addWidget(_m3_divider())
 
-        # Case Model combo
-        toolbar.addWidget(QLabel("Model:"))
+        # Case Model selector
+        _lbl_model = QLabel("Model")
+        _lbl_model.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {_M3_ON_SURFACE_VARIANT};")
+        toolbar.addWidget(_lbl_model)
         self.model_combo = QComboBox()
         self.model_combo.setMinimumWidth(160)
         self.model_combo.setMaximumWidth(260)
-        self.model_combo.setFixedHeight(24)
+        self.model_combo.setFixedHeight(28)
+        self.model_combo.setStyleSheet(_M3_COMBO_STYLE)
         self.model_combo.currentTextChanged.connect(self._on_model_selected)
         toolbar.addWidget(self.model_combo)
 
-        # Aggregate Vector combo
-        toolbar.addWidget(QLabel("Case:"))
+        # Aggregate Vector (Case) selector
+        _lbl_case = QLabel("Case")
+        _lbl_case.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {_M3_ON_SURFACE_VARIANT};")
+        toolbar.addWidget(_lbl_case)
         self.aggregate_combo = QComboBox()
         self.aggregate_combo.setMinimumWidth(180)
         self.aggregate_combo.setMaximumWidth(280)
-        self.aggregate_combo.setFixedHeight(24)
+        self.aggregate_combo.setFixedHeight(28)
+        self.aggregate_combo.setStyleSheet(_M3_COMBO_STYLE)
         self.aggregate_combo.currentTextChanged.connect(self._on_aggregate_selected)
         toolbar.addWidget(self.aggregate_combo)
 
-        sep2 = QLabel("│")
-        sep2.setStyleSheet("color: #9e9e9e; font-size: 16px;")
-        toolbar.addWidget(sep2)
+        toolbar.addWidget(_m3_divider())
 
-        # Action chips
-        btn_refresh = _md_btn_outlined("🔄 Refresh", "#1976D2")
+        # Utility actions — M3 Outlined pills
+        btn_refresh = _md_btn_outlined("🔄 Refresh", _M3_ON_SURFACE)
+        btn_refresh.setToolTip("Reload model and case lists from disk")
         btn_refresh.clicked.connect(self.refresh_file_lists)
         toolbar.addWidget(btn_refresh)
 
-        btn_schema = _md_btn_outlined("⚖️ Weights", "#7B1FA2")
+        btn_schema = _md_btn_outlined("⚖️ Weights", _M3_ON_SURFACE)
+        btn_schema.setToolTip("Adjust scoring schema weights")
         btn_schema.clicked.connect(self._open_scoring_schema_dialog)
         toolbar.addWidget(btn_schema)
 
-        btn_export_csv = _md_btn_outlined("📊 Export All to CSV", "#2E7D32")
+        btn_export_csv = _md_btn_outlined("📊 Export CSV", _M3_SUCCESS)
         btn_export_csv.setToolTip("Export all cases to a CSV table (Case/Group, Score / 100, Notes)")
         btn_export_csv.clicked.connect(self.export_all_to_csv)
         toolbar.addWidget(btn_export_csv)
 
         toolbar.addStretch(1)
 
-        # Status chip (right-aligned)
+        # Status badge — M3 Assist Pill
         self.status_label = QLabel("Ready")
         self.status_label.setStyleSheet(
-            "font-size: 10px; color: #616161; padding: 2px 6px;"
-            "border: 1px solid #e0e0e0; border-radius: 10px; background: transparent;"
+            f"font-size: 11px; font-weight: 500; color: {_M3_ON_SURFACE_VARIANT}; "
+            f"padding: 3px 10px; border-radius: 11px; "
+            f"background-color: {_M3_SECONDARY_CONT}; border: 1px solid #DDE3EA;"
         )
         self.status_label.setMaximumWidth(380)
         toolbar.addWidget(self.status_label)
 
-        main_layout.addLayout(toolbar)
+        main_layout.addWidget(top_bar_card)
 
         # ── Main Vertical Splitter: PlantUML viewer on top, guidelines table below ──
         main_splitter = QSplitter(Qt.Vertical)
         main_splitter.setChildrenCollapsible(False)
+        main_splitter.setHandleWidth(6)
+        main_splitter.setStyleSheet(
+            """
+            QSplitter::handle:vertical {
+                background-color: transparent;
+                margin: 2px 40%;
+                border-top: 2px solid #D0D7DE;
+            }
+            QSplitter::handle:vertical:hover {
+                border-top: 2px solid #1A73E8;
+            }
+            """
+        )
 
         # ══════════════════════════════════════════════════════════════
         # TOP PANE — PlantUML Diagram (large, centered)
@@ -1543,52 +1895,74 @@ class Agent3Tab(QWidget):
         viewer_layout.setContentsMargins(0, 0, 0, 0)
 
         self.left_tabs = QTabWidget()
+        self.left_tabs.setStyleSheet(_M3_TAB_STYLE)
 
         # Tab 0: Diagram — shown by default
         diag_widget = QWidget()
         diag_layout = QVBoxLayout(diag_widget)
-        diag_layout.setContentsMargins(4, 4, 4, 4)
-        diag_layout.setSpacing(4)
+        diag_layout.setContentsMargins(8, 8, 8, 8)
+        diag_layout.setSpacing(6)
 
-        diag_toolbar = QHBoxLayout()
-        diag_toolbar.setSpacing(4)
-        btn_zoom_out   = _md_btn_outlined("−", "#455A64")
-        btn_zoom_out.setFixedWidth(28)
-        btn_zoom_reset = _md_btn_outlined("1:1", "#455A64")
-        btn_zoom_reset.setFixedWidth(36)
-        btn_zoom_in    = _md_btn_outlined("+", "#455A64")
-        btn_zoom_in.setFixedWidth(28)
+        diag_toolbar_card = _m3_surface_card(radius=10)
+        diag_toolbar = QHBoxLayout(diag_toolbar_card)
+        diag_toolbar.setContentsMargins(10, 5, 10, 5)
+        diag_toolbar.setSpacing(8)
+
+        # M3 Segmented Zoom Control
+        zoom_group = QHBoxLayout()
+        zoom_group.setSpacing(0)
+        btn_zoom_out   = _md_btn_segmented("−", "left", _M3_ON_SURFACE)
+        btn_zoom_out.setFixedWidth(32)
+        btn_zoom_out.setToolTip("Zoom out")
+        btn_zoom_reset = _md_btn_segmented("1:1", "middle", _M3_ON_SURFACE)
+        btn_zoom_reset.setFixedWidth(42)
+        btn_zoom_reset.setToolTip("Reset zoom to 100%")
+        btn_zoom_in    = _md_btn_segmented("+", "right", _M3_ON_SURFACE)
+        btn_zoom_in.setFixedWidth(32)
+        btn_zoom_in.setToolTip("Zoom in")
+        zoom_group.addWidget(btn_zoom_out)
+        zoom_group.addWidget(btn_zoom_reset)
+        zoom_group.addWidget(btn_zoom_in)
+
         self.zoom_label = QLabel("100%")
         self.zoom_label.setFixedWidth(42)
         self.zoom_label.setAlignment(Qt.AlignCenter)
-        self.zoom_label.setStyleSheet("font-size: 11px; color: #616161;")
+        self.zoom_label.setStyleSheet(
+            f"font-size: 11px; font-weight: 600; color: {_M3_ON_SURFACE_VARIANT};"
+        )
 
         btn_zoom_in.clicked.connect(self._zoom_in)
         btn_zoom_out.clicked.connect(self._zoom_out)
         btn_zoom_reset.clicked.connect(self._zoom_reset)
 
-        btn_popout_diag = _md_btn_outlined("⤢ Pop Out", "#455A64")
+        btn_popout_diag = _md_btn_outlined("⤢ Pop Out", _M3_ON_SURFACE)
         btn_popout_diag.setToolTip("Open diagram in a separate floating window")
         btn_popout_diag.clicked.connect(self._popout_diagram)
 
-        # Multi-diagram pager controls (shown only when a file has > 1 diagram)
+        # M3 Segmented Multi-diagram Pager (shown only when a file has > 1 diagram)
         self._diag_nav_widget = QWidget()
         diag_nav_layout = QHBoxLayout(self._diag_nav_widget)
         diag_nav_layout.setContentsMargins(0, 0, 0, 0)
-        diag_nav_layout.setSpacing(4)
-        self.btn_diag_prev = _md_btn_outlined("◀", "#1976D2")
-        self.btn_diag_prev.setFixedWidth(28)
+        diag_nav_layout.setSpacing(0)
+        self.btn_diag_prev = _md_btn_segmented("◀", "left", _M3_PRIMARY)
+        self.btn_diag_prev.setFixedWidth(34)
         self.btn_diag_prev.setToolTip("Previous diagram")
         self.btn_diag_prev.clicked.connect(self._prev_diagram)
         self.diag_page_label = QLabel("1 / 1")
         self.diag_page_label.setAlignment(Qt.AlignCenter)
-        self.diag_page_label.setStyleSheet("font-size: 11px; font-weight: 600; color: #37474F; padding: 0 4px;")
-        self.btn_diag_next = _md_btn_outlined("▶", "#1976D2")
-        self.btn_diag_next.setFixedWidth(28)
+        self.diag_page_label.setMinimumWidth(56)
+        self.diag_page_label.setStyleSheet(
+            f"font-size: 12px; font-weight: 600; color: {_M3_ON_SURFACE}; "
+            f"background-color: {_M3_SURFACE_LOWEST}; "
+            f"border-top: 1px solid {_M3_OUTLINE_VARIANT}; "
+            f"border-bottom: 1px solid {_M3_OUTLINE_VARIANT}; "
+            f"padding: 0 10px; min-height: 26px; max-height: 26px;"
+        )
+        self.btn_diag_next = _md_btn_segmented("▶", "middle", _M3_PRIMARY)
+        self.btn_diag_next.setFixedWidth(34)
         self.btn_diag_next.setToolTip("Next diagram")
         self.btn_diag_next.clicked.connect(self._next_diagram)
-        self.btn_diag_all = _md_btn_outlined("⊞ All", "#1976D2")
-        self.btn_diag_all.setCheckable(True)
+        self.btn_diag_all = _md_btn_segmented("⊞ All", "right", _M3_PRIMARY, checkable=True)
         self.btn_diag_all.setToolTip("Toggle showing all diagrams side-by-side")
         self.btn_diag_all.clicked.connect(self._toggle_all_diagrams)
         diag_nav_layout.addWidget(self.btn_diag_prev)
@@ -1597,13 +1971,12 @@ class Agent3Tab(QWidget):
         diag_nav_layout.addWidget(self.btn_diag_all)
         self._diag_nav_widget.hide()
 
-        # Compliance annotation toggle (enabled by default)
-        self.btn_annotate = _md_btn("🎨 Annotated", "#1B5E20")
+        # Compliance annotation toggle — M3 Filter Chip
+        self.btn_annotate = _md_chip_toggle("✓ Annotated")
         self.btn_annotate.setToolTip(
             "Toggle compliance color overlay on the diagram.\n"
             "Green = Satisfied  |  Orange = Partially-Satisfied  |  Red = Not-Satisfied  |  Purple = Fragment"
         )
-        self.btn_annotate.setCheckable(True)
         self.btn_annotate.setChecked(True)
         self.btn_annotate.toggled.connect(self._on_annotate_toggled)
         self.annotate_legend_label = QLabel()
@@ -1611,26 +1984,24 @@ class Agent3Tab(QWidget):
         self.annotate_legend_label.setText(_COMPLIANCE_LEGEND_HTML)
         self.annotate_legend_label.show()
 
-        diag_toolbar.addStretch(1)
-        diag_toolbar.addWidget(btn_zoom_out)
-        diag_toolbar.addWidget(btn_zoom_reset)
-        diag_toolbar.addWidget(btn_zoom_in)
+        diag_toolbar.addLayout(zoom_group)
         diag_toolbar.addWidget(self.zoom_label)
-        diag_toolbar.addSpacing(10)
         diag_toolbar.addWidget(self._diag_nav_widget)
-        diag_toolbar.addSpacing(10)
+        diag_toolbar.addStretch(1)
         diag_toolbar.addWidget(self.btn_annotate)
         diag_toolbar.addWidget(self.annotate_legend_label)
-        diag_toolbar.addSpacing(10)
-        diag_toolbar.addWidget(btn_popout_diag)
         diag_toolbar.addStretch(1)
-        diag_layout.addLayout(diag_toolbar)
+        diag_toolbar.addWidget(btn_popout_diag)
+        diag_layout.addWidget(diag_toolbar_card)
 
         self.diagram_scroll = QScrollArea()
         self.diagram_scroll.setWidgetResizable(True)
+        self.diagram_scroll.setStyleSheet(
+            f"QScrollArea {{ border: 1px solid #E1E6EE; border-radius: 10px; background: {_M3_SURFACE_LOWEST}; }}"
+        )
         self.diagram_label = QLabel("No diagram rendered.")
         self.diagram_label.setAlignment(Qt.AlignCenter)
-        self.diagram_label.setStyleSheet("background-color: #ffffff; color: #555555;")
+        self.diagram_label.setStyleSheet(f"background-color: {_M3_SURFACE_LOWEST}; color: {_M3_ON_SURFACE_VARIANT};")
         self.diagram_scroll.setWidget(self.diagram_label)
         diag_layout.addWidget(self.diagram_scroll, stretch=1)
 
@@ -1639,15 +2010,17 @@ class Agent3Tab(QWidget):
         # Tab 1: PlantUML Code editor
         code_widget = QWidget()
         code_layout = QVBoxLayout(code_widget)
-        code_layout.setContentsMargins(4, 4, 4, 4)
-        code_layout.setSpacing(4)
+        code_layout.setContentsMargins(8, 8, 8, 8)
+        code_layout.setSpacing(6)
 
-        code_toolbar = QHBoxLayout()
-        code_toolbar.setSpacing(4)
-        btn_render_model = _md_btn("▶ Render", "#1565C0")
-        btn_save_model   = _md_btn_outlined("💾 Save", "#1976D2")
+        code_toolbar_card = _m3_surface_card(radius=10)
+        code_toolbar = QHBoxLayout(code_toolbar_card)
+        code_toolbar.setContentsMargins(10, 5, 10, 5)
+        code_toolbar.setSpacing(8)
+        btn_render_model = _md_btn("▶ Render", _M3_PRIMARY)
+        btn_save_model   = _md_btn_tonal("💾 Save", _M3_PRIMARY_CONTAINER, _M3_ON_PRIMARY_CONT, "#C2D7FC", "#B1CCFB")
         self.model_status_label = QLabel("Live update active")
-        self.model_status_label.setStyleSheet("color: #9e9e9e; font-size: 10px;")
+        self.model_status_label.setStyleSheet(f"color: {_M3_ON_SURFACE_VARIANT}; font-size: 11px;")
 
         btn_render_model.clicked.connect(self._manual_render_model)
         btn_save_model.clicked.connect(self._save_model_file)
@@ -1656,10 +2029,14 @@ class Agent3Tab(QWidget):
         code_toolbar.addWidget(btn_save_model)
         code_toolbar.addStretch(1)
         code_toolbar.addWidget(self.model_status_label)
-        code_layout.addLayout(code_toolbar)
+        code_layout.addWidget(code_toolbar_card)
 
         self.model_text_edit = QPlainTextEdit()
         self.model_text_edit.setFont(QFont("Consolas", 11))
+        self.model_text_edit.setStyleSheet(
+            f"QPlainTextEdit {{ border: 1px solid #E1E6EE; border-radius: 10px; "
+            f"background-color: {_M3_SURFACE_LOWEST}; color: {_M3_ON_SURFACE}; padding: 6px; }}"
+        )
         code_layout.addWidget(self.model_text_edit)
         self.left_tabs.addTab(code_widget, "📄 PlantUML Code")
 
@@ -1681,26 +2058,27 @@ class Agent3Tab(QWidget):
         bottom_widget = QWidget()
         bottom_layout = QVBoxLayout(bottom_widget)
         bottom_layout.setContentsMargins(0, 4, 0, 0)
-        bottom_layout.setSpacing(4)
+        bottom_layout.setSpacing(6)
 
         # Compliance Vector Table — header row with Search, Filter & Pop-out button
         table_header_row = QHBoxLayout()
-        table_header_row.setContentsMargins(0, 0, 0, 0)
-        table_header_row.setSpacing(6)
+        table_header_row.setContentsMargins(2, 0, 2, 0)
+        table_header_row.setSpacing(8)
 
         _tbl_title = QLabel("Model Reports & Summary")
-        _tbl_title.setStyleSheet("font-weight: 600; color: #37474F; font-size: 11px;")
+        _tbl_title.setStyleSheet(f"font-weight: 600; color: {_M3_ON_SURFACE}; font-size: 13px;")
         table_header_row.addWidget(_tbl_title)
 
-        # Search / Filter Edit
+        # M3 Pill Search Field
         self.table_search_edit = QLineEdit()
         self.table_search_edit.setPlaceholderText("🔍 Search guidelines, elements, status, evidence, feedback...")
         self.table_search_edit.setClearButtonEnabled(True)
         self.table_search_edit.setMaximumWidth(380)
+        self.table_search_edit.setStyleSheet(_M3_SEARCH_STYLE)
         self.table_search_edit.textChanged.connect(self._apply_table_filter)
         table_header_row.addWidget(self.table_search_edit)
 
-        # Status Filter Combo
+        # M3 Status Filter Dropdown
         self.table_status_filter = QComboBox()
         self.table_status_filter.addItems([
             "All Statuses",
@@ -1710,50 +2088,71 @@ class Agent3Tab(QWidget):
             "Alternative",
             "Mistake",
         ])
+        self.table_status_filter.setFixedHeight(28)
+        self.table_status_filter.setStyleSheet(_M3_COMBO_STYLE)
         self.table_status_filter.currentTextChanged.connect(self._apply_table_filter)
         table_header_row.addWidget(self.table_status_filter)
 
         # Counter Label
         self.table_filter_count_lbl = QLabel("")
-        self.table_filter_count_lbl.setStyleSheet("font-size: 11px; color: #546E7A; font-weight: 500;")
+        self.table_filter_count_lbl.setStyleSheet(f"font-size: 11px; color: {_M3_ON_SURFACE_VARIANT}; font-weight: 500;")
         table_header_row.addWidget(self.table_filter_count_lbl)
 
         table_header_row.addStretch(1)
 
-        btn_popout_tbl = _md_btn_outlined("⤢ Pop Out", "#1976D2")
+        btn_popout_tbl = _md_btn_outlined("⤢ Pop Out", _M3_ON_SURFACE)
         btn_popout_tbl.setToolTip("Open compliance table in a separate floating window")
         btn_popout_tbl.clicked.connect(self._popout_table)
         table_header_row.addWidget(btn_popout_tbl)
 
-        btn_export_csv_tbl = _md_btn_outlined("📊 Export CSV", "#2E7D32")
+        btn_export_csv_tbl = _md_btn_outlined("📊 Export CSV", _M3_SUCCESS)
         btn_export_csv_tbl.setToolTip("Export all cases to a CSV table (Case/Group, Score / 100, Notes)")
         btn_export_csv_tbl.clicked.connect(self.export_all_to_csv)
         table_header_row.addWidget(btn_export_csv_tbl)
 
         table_box = QWidget()   # plain widget instead of GroupBox
         table_layout = QVBoxLayout(table_box)
-        table_layout.setContentsMargins(4, 2, 4, 4)
-        table_layout.setSpacing(4)
+        table_layout.setContentsMargins(0, 2, 0, 2)
+        table_layout.setSpacing(6)
         table_layout.addLayout(table_header_row)
 
-        table_style = """
-            QTableWidget {
-                selection-background-color: #1976D2;
-                selection-color: #ffffff;
+        table_style = f"""
+            QTableWidget {{
+                background-color: {_M3_SURFACE_LOWEST};
+                alternate-background-color: #F8FAFD;
+                color: {_M3_ON_SURFACE};
+                gridline-color: #EAEEF4;
+                border: 1px solid #E1E6EE;
+                border-radius: 10px;
+                selection-background-color: {_M3_PRIMARY_CONTAINER};
+                selection-color: {_M3_ON_PRIMARY_CONT};
                 outline: none;
-            }
-            QTableWidget::item:selected {
-                background-color: #1976D2;
-                color: #ffffff;
-                font-weight: bold;
-            }
-            QTableWidget::item:selected:hover {
-                background-color: #1565C0;
-                color: #ffffff;
-            }
-            QTableWidget::item:hover {
-                background-color: #E3F2FD;
-            }
+            }}
+            QHeaderView::section {{
+                background-color: {_M3_SURFACE_CONTAINER};
+                color: {_M3_ON_SURFACE_VARIANT};
+                font-size: 11px;
+                font-weight: 600;
+                padding: 6px 8px;
+                border: none;
+                border-bottom: 1px solid #DDE3EA;
+                border-right: 1px solid #E8EDF4;
+            }}
+            QTableWidget::item {{
+                padding: 4px 6px;
+            }}
+            QTableWidget::item:selected {{
+                background-color: {_M3_PRIMARY_CONTAINER};
+                color: {_M3_ON_PRIMARY_CONT};
+                font-weight: 600;
+            }}
+            QTableWidget::item:selected:hover {{
+                background-color: #C2D7FC;
+                color: {_M3_ON_PRIMARY_CONT};
+            }}
+            QTableWidget::item:hover {{
+                background-color: #EDF3FC;
+            }}
         """
 
         self.tree_table = QTableWidget(0, 7)
@@ -1799,42 +2198,53 @@ class Agent3Tab(QWidget):
         table_box.setMinimumHeight(120)
         bottom_layout.addWidget(table_box, stretch=1)
 
-        # ── Inline Summary Bar (replaces separate Details panel) ──
+        # ── Inline Summary Strip (M3 Tonal Banner) ──
         self.summary_bar = QLabel("No case loaded.")
         self.summary_bar.setWordWrap(True)
         self.summary_bar.setTextFormat(Qt.RichText)
         self.summary_bar.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.summary_bar.setContentsMargins(8, 4, 8, 4)
+        self.summary_bar.setContentsMargins(10, 5, 10, 5)
         self.summary_bar.setStyleSheet(
-            "font-size: 11px; color: #37474F;"
-            "background: transparent;"
-            "border-top: 1px solid #CFD8DC;"
-            "padding: 4px 8px;"
+            f"font-size: 12px; color: {_M3_ON_SURFACE}; "
+            f"background-color: {_M3_SURFACE_CONTAINER}; "
+            f"border: 1px solid #E1E6EE; border-radius: 10px; "
+            f"padding: 5px 12px;"
         )
-        self.summary_bar.setMinimumHeight(28)
-        self.summary_bar.setMaximumHeight(52)
+        self.summary_bar.setMinimumHeight(30)
+        self.summary_bar.setMaximumHeight(54)
         bottom_layout.addWidget(self.summary_bar, stretch=0)
 
-        # ── Human Involvement Controls (Material Design chip row) ──────────────
-        hitl_box = QGroupBox("Human Involvement Controls (3.3)")
-        hitl_layout = QHBoxLayout(hitl_box)
-        hitl_layout.setContentsMargins(8, 6, 8, 6)
+        # ── Human Involvement Controls (3.3) — M3 Grouped Action Bar ──────────
+        hitl_card = _m3_surface_card(radius=12)
+        hitl_layout = QHBoxLayout(hitl_card)
+        hitl_layout.setContentsMargins(10, 6, 10, 6)
         hitl_layout.setSpacing(6)
 
-        btn_edit_row     = _md_btn("📋 Edit Row",     "#00796B")
+        _hitl_lbl = QLabel("Review")
+        _hitl_lbl.setStyleSheet(
+            f"font-size: 11px; font-weight: 600; color: {_M3_ON_SURFACE_VARIANT}; padding-right: 4px;"
+        )
+        hitl_layout.addWidget(_hitl_lbl)
+
+        # Group 1: Edit actions (M3 Filled Tonal pills)
+        btn_edit_row     = _md_btn_tonal("📋 Edit Row", _M3_PRIMARY_CONTAINER, _M3_ON_PRIMARY_CONT, "#C2D7FC", "#B1CCFB")
         btn_edit_row.setToolTip("Edit all fields of the selected row together (Status, Matched Elements, Reference Guideline, Evidence, Notes)")
-        btn_status       = _md_btn("✏️ Status",       "#1976D2")
-        btn_feedback     = _md_btn("💬 Feedback",     "#0288D1")
-        btn_general_note = _md_btn("📝 General Note", "#7B1FA2")
-        btn_clear_note   = _md_btn_outlined("🗑️ Clear Note", "#E65100")
+        btn_status       = _md_btn_tonal("✏️ Status")
+        btn_feedback     = _md_btn_tonal("💬 Feedback")
+        btn_general_note = _md_btn_tonal("📝 General Note")
+
+        # Group 2: Mapping & Revert actions (M3 Outlined pills)
+        btn_map          = _md_btn_outlined("➕ Map", _M3_SUCCESS)
+        btn_unmap        = _md_btn_outlined("⛔ Unmap", _M3_ERROR)
+        btn_clear_note   = _md_btn_outlined("🗑️ Clear Note", _M3_WARNING)
         btn_clear_note.setToolTip("Clear/cancel the note on the selected guideline, fragment, or summary row")
-        self.btn_undo    = _md_btn_outlined("↩️ Undo",       "#546E7A")
+        self.btn_undo    = _md_btn_outlined("↩️ Undo", _M3_ON_SURFACE_VARIANT)
         self.btn_undo.setToolTip("Undo last change (Ctrl+Z)")
         self.btn_undo.setEnabled(False)
-        btn_map          = _md_btn_outlined("➕ Map",   "#388E3C")
-        btn_unmap        = _md_btn_outlined("⛔ Unmap", "#D32F2F")
-        btn_continue     = _md_btn("▶ Continue",      "#388E3C")
-        btn_save         = _md_btn("💾 Save",         "#F57C00")
+
+        # Group 3: Primary Commit actions (M3 High-emphasis Filled pills, right-aligned)
+        btn_save         = _md_btn("💾 Save", _M3_PRIMARY, _M3_ON_PRIMARY)
+        btn_continue     = _md_btn("▶ Continue", _M3_SUCCESS, _M3_ON_PRIMARY)
 
         btn_edit_row.clicked.connect(self._hitl_edit_row)
         btn_status.clicked.connect(self._hitl_change_status)
@@ -1847,14 +2257,16 @@ class Agent3Tab(QWidget):
         btn_continue.clicked.connect(lambda: self.continue_pipeline_requested.emit())
         btn_save.clicked.connect(self._save_hitl_changes)
 
-        for btn in [
-            btn_edit_row, btn_status, btn_feedback, btn_general_note, btn_clear_note,
-            self.btn_undo, btn_map, btn_unmap, btn_continue, btn_save,
-        ]:
+        for btn in (btn_edit_row, btn_status, btn_feedback, btn_general_note):
+            hitl_layout.addWidget(btn)
+        hitl_layout.addWidget(_m3_divider())
+        for btn in (btn_map, btn_unmap, btn_clear_note, self.btn_undo):
             hitl_layout.addWidget(btn)
         hitl_layout.addStretch(1)
+        hitl_layout.addWidget(btn_save)
+        hitl_layout.addWidget(btn_continue)
 
-        bottom_layout.addWidget(hitl_box, stretch=0)
+        bottom_layout.addWidget(hitl_card, stretch=0)
         main_splitter.addWidget(bottom_widget)
 
         # Diagram pane ~55% height, guidelines pane ~45%
@@ -2186,24 +2598,14 @@ class Agent3Tab(QWidget):
     }
 
     def _on_annotate_toggled(self, checked: bool) -> None:
-        """React to the Annotate toggle button."""
+        """React to the Annotate M3 Filter Chip toggle button."""
         self._annotate_active = checked
         if checked:
-            self.btn_annotate.setText("🎨 Annotated")
-            self.btn_annotate.setStyleSheet(
-                self.btn_annotate.styleSheet() +
-                "QPushButton { background: #1B5E20; }"
-            )
+            self.btn_annotate.setText("✓ Annotated")
             self.annotate_legend_label.setText(_COMPLIANCE_LEGEND_HTML)
             self.annotate_legend_label.show()
         else:
-            self.btn_annotate.setText("🎨 Annotate")
-            self.btn_annotate.setStyleSheet(
-                "".join(
-                    l for l in self.btn_annotate.styleSheet().splitlines(keepends=True)
-                    if "#1B5E20" not in l
-                )
-            )
+            self.btn_annotate.setText("Annotate")
             self.annotate_legend_label.hide()
 
         if self._diag_float and not self._diag_float.isHidden():
