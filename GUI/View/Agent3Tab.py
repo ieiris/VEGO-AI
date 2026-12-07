@@ -111,6 +111,23 @@ def split_puml_diagrams(text: str) -> list[str]:
     return [cleaned] if cleaned else []
 
 
+def extract_puml_title(block: str, index: int) -> str:
+    """Extract a human-readable title from a single PlantUML block."""
+    for line in block.splitlines():
+        m = re.match(r"^\s*title\s+(.+)$", line, re.IGNORECASE)
+        if m:
+            title = m.group(1).strip()
+            if title:
+                return title
+    for line in block.splitlines():
+        m = re.match(r"^\s*@start\w+\s+(.+)$", line, re.IGNORECASE)
+        if m:
+            name = m.group(1).strip()
+            if name:
+                return name
+    return f"Diagram {index + 1}"
+
+
 class PlantUMLDiagramWorker(QThread):
     """Asynchronously fetches PlantUML diagram(s) with multi-tier failover and error recovery.
 
@@ -997,9 +1014,18 @@ _COMPLIANCE_LEGEND_HTML = (
 
 
 class DiagramFloatWindow(QDialog):
-    """Non-modal floating window that mirrors the current PlantUML diagram."""
+    """Non-modal floating window that mirrors the current PlantUML diagram(s)."""
 
-    def __init__(self, pixmap: "QPixmap | None", case_title: str = "", parent=None):
+    def __init__(
+        self,
+        pixmap: "QPixmap | None",
+        case_title: str = "",
+        parent=None,
+        pixmaps: "list[QPixmap] | None" = None,
+        titles: "list[str] | None" = None,
+        composite: "QPixmap | None" = None,
+        current_index: int = 0,
+    ):
         super().__init__(parent)
         self.setWindowTitle(f"🖼️  Diagram — {case_title}" if case_title else "🖼️  PlantUML Diagram")
         self.setWindowFlags(
@@ -1012,6 +1038,11 @@ class DiagramFloatWindow(QDialog):
         self.setMinimumSize(400, 300)
         self._zoom = 1.0
         self._original_pixmap = pixmap
+        self._pixmaps: list[QPixmap] = list(pixmaps) if pixmaps else ([pixmap] if pixmap else [])
+        self._titles: list[str] = list(titles) if titles else [f"Diagram {i + 1}" for i in range(len(self._pixmaps))]
+        self._composite: QPixmap | None = composite or pixmap
+        self._current_index: int = current_index
+        self._last_single_index: int = current_index if current_index >= 0 else 0
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -1030,6 +1061,32 @@ class DiagramFloatWindow(QDialog):
         btn_save = _md_btn_outlined("💾 Save PNG", "#1976D2")
         btn_save.clicked.connect(self._save_png)
 
+        # Multi-diagram pager controls (hidden when <= 1 diagram)
+        self._nav_widget = QWidget()
+        nav_layout = QHBoxLayout(self._nav_widget)
+        nav_layout.setContentsMargins(0, 0, 0, 0)
+        nav_layout.setSpacing(4)
+        self._btn_prev = _md_btn_outlined("◀", "#1976D2")
+        self._btn_prev.setFixedWidth(28)
+        self._btn_prev.setToolTip("Previous diagram")
+        self._btn_prev.clicked.connect(self._prev_diagram)
+        self._page_lbl = QLabel("1 / 1")
+        self._page_lbl.setAlignment(Qt.AlignCenter)
+        self._page_lbl.setStyleSheet("font-size: 11px; font-weight: 600; color: #37474F; padding: 0 4px;")
+        self._btn_next = _md_btn_outlined("▶", "#1976D2")
+        self._btn_next.setFixedWidth(28)
+        self._btn_next.setToolTip("Next diagram")
+        self._btn_next.clicked.connect(self._next_diagram)
+        self._btn_all = _md_btn_outlined("⊞ All", "#1976D2")
+        self._btn_all.setCheckable(True)
+        self._btn_all.setToolTip("Toggle showing all diagrams side-by-side")
+        self._btn_all.clicked.connect(self._toggle_all)
+        nav_layout.addWidget(self._btn_prev)
+        nav_layout.addWidget(self._page_lbl)
+        nav_layout.addWidget(self._btn_next)
+        nav_layout.addWidget(self._btn_all)
+        self._nav_widget.setVisible(len(self._pixmaps) > 1)
+
         # Legend label
         self._legend_lbl = QLabel()
         self._legend_lbl.setTextFormat(Qt.RichText)
@@ -1044,7 +1101,9 @@ class DiagramFloatWindow(QDialog):
         toolbar.addWidget(btn_reset)
         toolbar.addWidget(btn_in)
         toolbar.addWidget(self._zoom_lbl)
-        toolbar.addSpacing(14)
+        toolbar.addSpacing(10)
+        toolbar.addWidget(self._nav_widget)
+        toolbar.addSpacing(10)
         toolbar.addWidget(self._legend_lbl)
         toolbar.addStretch(1)
         toolbar.addWidget(btn_save)
@@ -1059,7 +1118,64 @@ class DiagramFloatWindow(QDialog):
         self._scroll.setWidget(self._img_label)
         layout.addWidget(self._scroll, stretch=1)
 
+        self._sync_active_pixmap()
+
+    def _sync_active_pixmap(self) -> None:
+        n = len(self._pixmaps)
+        self._nav_widget.setVisible(n > 1)
+        if n == 0:
+            self._apply_zoom()
+            return
+        if n == 1:
+            self._original_pixmap = self._pixmaps[0]
+            self._apply_zoom()
+            return
+
+        if self._current_index == -1:
+            self._original_pixmap = self._composite or self._pixmaps[0]
+            self._page_lbl.setText(f"All ({n})")
+            self._page_lbl.setToolTip("Showing all diagrams side-by-side")
+            self._btn_all.setChecked(True)
+        else:
+            idx = max(0, min(self._current_index, n - 1))
+            self._current_index = idx
+            self._last_single_index = idx
+            self._original_pixmap = self._pixmaps[idx]
+            title = self._titles[idx] if idx < len(self._titles) else f"Diagram {idx + 1}"
+            self._page_lbl.setText(f"{idx + 1} / {n}")
+            self._page_lbl.setToolTip(title)
+            self._btn_all.setChecked(False)
         self._apply_zoom()
+
+    def _prev_diagram(self) -> None:
+        n = len(self._pixmaps)
+        if n <= 1:
+            return
+        if self._current_index < 0:
+            self._current_index = n - 1
+        else:
+            self._current_index = (self._current_index - 1) % n
+        self._sync_active_pixmap()
+
+    def _next_diagram(self) -> None:
+        n = len(self._pixmaps)
+        if n <= 1:
+            return
+        if self._current_index < 0:
+            self._current_index = 0
+        else:
+            self._current_index = (self._current_index + 1) % n
+        self._sync_active_pixmap()
+
+    def _toggle_all(self, checked: bool) -> None:
+        n = len(self._pixmaps)
+        if n <= 1:
+            return
+        if checked:
+            self._current_index = -1
+        else:
+            self._current_index = max(0, min(self._last_single_index, n - 1))
+        self._sync_active_pixmap()
 
     def _apply_zoom(self) -> None:
         if not self._original_pixmap:
@@ -1075,9 +1191,29 @@ class DiagramFloatWindow(QDialog):
     def _zoom_reset(self) -> None: self._zoom = 1.0; self._apply_zoom()
 
     def update_pixmap(self, pixmap: "QPixmap") -> None:
-        """Live-update the floating window when the main diagram refreshes."""
+        """Live-update the floating window with a single pixmap."""
+        self._pixmaps = [pixmap] if pixmap else []
+        self._titles = ["Diagram 1"] if pixmap else []
+        self._composite = pixmap
+        self._current_index = 0
         self._original_pixmap = pixmap
-        self._apply_zoom()
+        self._sync_active_pixmap()
+
+    def update_diagrams(
+        self,
+        pixmaps: "list[QPixmap]",
+        titles: "list[str]",
+        composite: "QPixmap | None",
+        current_index: int = 0,
+    ) -> None:
+        """Live-update the floating window with one or more diagrams."""
+        self._pixmaps = list(pixmaps)
+        self._titles = list(titles)
+        self._composite = composite
+        self._current_index = current_index
+        if current_index >= 0:
+            self._last_single_index = current_index
+        self._sync_active_pixmap()
 
     def set_legend_visible(self, visible: bool) -> None:
         """Show or hide the compliance color legend in the floating window."""
@@ -1305,7 +1441,12 @@ class Agent3Tab(QWidget):
         self._retiring_workers: list[PlantUMLDiagramWorker] = []
         self._render_request_id: int = 0
         self._current_rendered_text: str | None = None
-        self._diagram_cache: dict[str, QPixmap] = {}
+        self._diagram_cache: dict[str, tuple[list[QPixmap], list[str], QPixmap]] = {}
+        self._diagram_pixmaps: list[QPixmap] = []
+        self._diagram_titles: list[str] = []
+        self._composite_pixmap: QPixmap | None = None
+        self._current_diagram_index: int = 0       # 0..N-1 for single page, -1 for All (side-by-side)
+        self._last_single_diagram_index: int = 0
         self._pending_puml_text: str | None = None
         self._diag_float: DiagramFloatWindow | None = None   # floating diagram window
         self._table_float: TableFloatWindow | None = None    # floating table window
@@ -1430,6 +1571,32 @@ class Agent3Tab(QWidget):
         btn_popout_diag.setToolTip("Open diagram in a separate floating window")
         btn_popout_diag.clicked.connect(self._popout_diagram)
 
+        # Multi-diagram pager controls (shown only when a file has > 1 diagram)
+        self._diag_nav_widget = QWidget()
+        diag_nav_layout = QHBoxLayout(self._diag_nav_widget)
+        diag_nav_layout.setContentsMargins(0, 0, 0, 0)
+        diag_nav_layout.setSpacing(4)
+        self.btn_diag_prev = _md_btn_outlined("◀", "#1976D2")
+        self.btn_diag_prev.setFixedWidth(28)
+        self.btn_diag_prev.setToolTip("Previous diagram")
+        self.btn_diag_prev.clicked.connect(self._prev_diagram)
+        self.diag_page_label = QLabel("1 / 1")
+        self.diag_page_label.setAlignment(Qt.AlignCenter)
+        self.diag_page_label.setStyleSheet("font-size: 11px; font-weight: 600; color: #37474F; padding: 0 4px;")
+        self.btn_diag_next = _md_btn_outlined("▶", "#1976D2")
+        self.btn_diag_next.setFixedWidth(28)
+        self.btn_diag_next.setToolTip("Next diagram")
+        self.btn_diag_next.clicked.connect(self._next_diagram)
+        self.btn_diag_all = _md_btn_outlined("⊞ All", "#1976D2")
+        self.btn_diag_all.setCheckable(True)
+        self.btn_diag_all.setToolTip("Toggle showing all diagrams side-by-side")
+        self.btn_diag_all.clicked.connect(self._toggle_all_diagrams)
+        diag_nav_layout.addWidget(self.btn_diag_prev)
+        diag_nav_layout.addWidget(self.diag_page_label)
+        diag_nav_layout.addWidget(self.btn_diag_next)
+        diag_nav_layout.addWidget(self.btn_diag_all)
+        self._diag_nav_widget.hide()
+
         # Compliance annotation toggle (enabled by default)
         self.btn_annotate = _md_btn("🎨 Annotated", "#1B5E20")
         self.btn_annotate.setToolTip(
@@ -1449,7 +1616,9 @@ class Agent3Tab(QWidget):
         diag_toolbar.addWidget(btn_zoom_reset)
         diag_toolbar.addWidget(btn_zoom_in)
         diag_toolbar.addWidget(self.zoom_label)
-        diag_toolbar.addSpacing(14)
+        diag_toolbar.addSpacing(10)
+        diag_toolbar.addWidget(self._diag_nav_widget)
+        diag_toolbar.addSpacing(10)
         diag_toolbar.addWidget(self.btn_annotate)
         diag_toolbar.addWidget(self.annotate_legend_label)
         diag_toolbar.addSpacing(10)
@@ -1727,8 +1896,15 @@ class Agent3Tab(QWidget):
         """Open (or raise) the floating diagram window."""
         case_id = self.current_raw_data.get("case_id", "")
         if self._diag_float and not self._diag_float.isHidden():
-            # Already open — just bring to front and refresh pixmap
-            if self.original_pixmap:
+            # Already open — just bring to front and refresh diagrams
+            if self._diagram_pixmaps:
+                self._diag_float.update_diagrams(
+                    self._diagram_pixmaps,
+                    self._diagram_titles,
+                    self._composite_pixmap,
+                    self._current_diagram_index,
+                )
+            elif self.original_pixmap:
                 self._diag_float.update_pixmap(self.original_pixmap)
             self._diag_float.set_legend_visible(self._annotate_active)
             self._diag_float.raise_()
@@ -1738,6 +1914,10 @@ class Agent3Tab(QWidget):
             pixmap=self.original_pixmap,
             case_title=str(case_id),
             parent=None,          # top-level, not modal
+            pixmaps=self._diagram_pixmaps,
+            titles=self._diagram_titles,
+            composite=self._composite_pixmap,
+            current_index=self._current_diagram_index,
         )
         self._diag_float.set_legend_visible(self._annotate_active)
         self._diag_float.show()
@@ -2652,6 +2832,8 @@ class Agent3Tab(QWidget):
         if m_path.exists() and m_path.is_file():
             try:
                 content = m_path.read_text(encoding="utf-8")
+                self._current_diagram_index = 0
+                self._last_single_diagram_index = 0
                 self.model_text_edit.blockSignals(True)
                 self.model_text_edit.setPlainText(content)
                 self.model_text_edit.blockSignals(False)
@@ -3302,19 +3484,22 @@ class Agent3Tab(QWidget):
         if not puml_text or not puml_text.strip():
             self.diagram_label.setText("No model text provided.")
             self._current_rendered_text = None
+            self._diagram_pixmaps = []
+            self._diagram_titles = []
+            self._composite_pixmap = None
+            self._diag_nav_widget.hide()
             return
 
         # 1. Skip if identical to currently displayed diagram
         if hasattr(self, "_current_rendered_text") and self._current_rendered_text == puml_text and self.original_pixmap:
+            self._update_displayed_diagram()
             return
 
         # 2. Check in-memory diagram cache
         if hasattr(self, "_diagram_cache") and puml_text in self._diagram_cache:
-            self.original_pixmap = self._diagram_cache[puml_text]
+            pixmaps, titles, composite = self._diagram_cache[puml_text]
             self._current_rendered_text = puml_text
-            self._apply_zoom()
-            if self._diag_float and not self._diag_float.isHidden():
-                self._diag_float.update_pixmap(self.original_pixmap)
+            self._apply_diagram_bundle(pixmaps, titles, composite)
             return
 
         # 3. Skip if an in-flight render is already fetching this exact diagram
@@ -3443,6 +3628,92 @@ class Agent3Tab(QWidget):
 
         return QPixmap.fromImage(canvas)
 
+    def _apply_diagram_bundle(
+        self,
+        pixmaps: list[QPixmap],
+        titles: list[str],
+        composite: QPixmap,
+    ) -> None:
+        """Store rendered diagram pixmaps/titles/composite and update the visible view."""
+        self._diagram_pixmaps = list(pixmaps)
+        self._diagram_titles = list(titles)
+        self._composite_pixmap = composite
+        n = len(self._diagram_pixmaps)
+        if n <= 1:
+            self._current_diagram_index = 0
+            self._last_single_diagram_index = 0
+        elif self._current_diagram_index >= n:
+            self._current_diagram_index = n - 1
+            self._last_single_diagram_index = n - 1
+        self._update_displayed_diagram()
+
+    def _update_displayed_diagram(self) -> None:
+        """Update diagram_label, pager controls, and floating window for the active diagram index."""
+        n = len(self._diagram_pixmaps)
+        self._diag_nav_widget.setVisible(n > 1)
+        if n == 0:
+            return
+
+        if n == 1:
+            self.original_pixmap = self._diagram_pixmaps[0]
+        elif self._current_diagram_index == -1:
+            self.original_pixmap = self._composite_pixmap or self._diagram_pixmaps[0]
+            self.diag_page_label.setText(f"All ({n})")
+            self.diag_page_label.setToolTip("Showing all diagrams side-by-side")
+            self.btn_diag_all.blockSignals(True)
+            self.btn_diag_all.setChecked(True)
+            self.btn_diag_all.blockSignals(False)
+        else:
+            idx = max(0, min(self._current_diagram_index, n - 1))
+            self._current_diagram_index = idx
+            self._last_single_diagram_index = idx
+            self.original_pixmap = self._diagram_pixmaps[idx]
+            title = self._diagram_titles[idx] if idx < len(self._diagram_titles) else f"Diagram {idx + 1}"
+            self.diag_page_label.setText(f"{idx + 1} / {n}")
+            self.diag_page_label.setToolTip(title)
+            self.btn_diag_all.blockSignals(True)
+            self.btn_diag_all.setChecked(False)
+            self.btn_diag_all.blockSignals(False)
+
+        self._apply_zoom()
+        if self._diag_float and not self._diag_float.isHidden():
+            self._diag_float.update_diagrams(
+                self._diagram_pixmaps,
+                self._diagram_titles,
+                self._composite_pixmap,
+                self._current_diagram_index,
+            )
+
+    def _prev_diagram(self) -> None:
+        n = len(self._diagram_pixmaps)
+        if n <= 1:
+            return
+        if self._current_diagram_index < 0:
+            self._current_diagram_index = n - 1
+        else:
+            self._current_diagram_index = (self._current_diagram_index - 1) % n
+        self._update_displayed_diagram()
+
+    def _next_diagram(self) -> None:
+        n = len(self._diagram_pixmaps)
+        if n <= 1:
+            return
+        if self._current_diagram_index < 0:
+            self._current_diagram_index = 0
+        else:
+            self._current_diagram_index = (self._current_diagram_index + 1) % n
+        self._update_displayed_diagram()
+
+    def _toggle_all_diagrams(self, checked: bool) -> None:
+        n = len(self._diagram_pixmaps)
+        if n <= 1:
+            return
+        if checked:
+            self._current_diagram_index = -1
+        else:
+            self._current_diagram_index = max(0, min(self._last_single_diagram_index, n - 1))
+        self._update_displayed_diagram()
+
     def _on_diagram_loaded(self, request_id: int, raw_list: list) -> None:
         if request_id != self._render_request_id:
             return
@@ -3451,10 +3722,19 @@ class Agent3Tab(QWidget):
             self.diagram_label.setText("Failed to parse diagram image.")
             return
 
+        puml = getattr(self, "_pending_puml_text", None) or ""
+        blocks = split_puml_diagrams(puml)
+        titles = [
+            extract_puml_title(blocks[i], i) if i < len(blocks) else f"Diagram {i + 1}"
+            for i in range(len(raw_list))
+        ]
+
         if len(raw_list) == 1:
             pix = self._bytes_to_pixmap(raw_list[0])
+            pixmaps = [pix] if not pix.isNull() else []
+            composite = pix
         else:
-            pixmaps: list[QPixmap] = []
+            pixmaps = []
             any_valid = False
             for idx, raw_bytes in enumerate(raw_list):
                 pm = self._bytes_to_pixmap(raw_bytes)
@@ -3463,20 +3743,15 @@ class Agent3Tab(QWidget):
                     pixmaps.append(pm)
                 else:
                     pixmaps.append(self._make_diagram_error_pixmap(idx))
-            pix = self._compose_side_by_side(pixmaps) if any_valid else QPixmap()
+            composite = self._compose_side_by_side(pixmaps) if any_valid else QPixmap()
 
-        if not pix.isNull():
-            self.original_pixmap = pix
-            puml = getattr(self, "_pending_puml_text", None)
+        if pixmaps and not composite.isNull():
             if puml:
                 if not hasattr(self, "_diagram_cache"):
                     self._diagram_cache = {}
-                self._diagram_cache[puml] = pix
+                self._diagram_cache[puml] = (pixmaps, titles, composite)
                 self._current_rendered_text = puml
-            self._apply_zoom()
-            # Live-push to floating window if open
-            if self._diag_float and not self._diag_float.isHidden():
-                self._diag_float.update_pixmap(pix)
+            self._apply_diagram_bundle(pixmaps, titles, composite)
         else:
             self.diagram_label.setText("Failed to parse diagram image.")
 
