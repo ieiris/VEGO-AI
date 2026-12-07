@@ -918,17 +918,111 @@ class FolderSettingsDialog(QDialog):
 
 
 # ---------------------------------------------------------------------------
+# Reusable M3 Previous Notes Picker (for recurring guideline feedback)
+# ---------------------------------------------------------------------------
+
+def _build_previous_notes_bar(
+    gid: str,
+    previous_notes: list[tuple[str, int] | str],
+    target_edit: QPlainTextEdit,
+) -> tuple[QWidget, QComboBox]:
+    """Build a compact M3 bar to pick & fill/append previous manual notes for a guideline."""
+    container = QWidget()
+    row = QHBoxLayout(container)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(6)
+
+    combo = QComboBox()
+    combo.setStyleSheet(_M3_COMBO_STYLE)
+    combo.setFixedHeight(28)
+    combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(24)
+
+    n = len(previous_notes)
+    combo.addItem(
+        f"🕒 Reuse previous note for {gid} ({n} saved)…",
+        userData="",
+    )
+    for entry in previous_notes:
+        if isinstance(entry, tuple):
+            note_text, count = entry[0], int(entry[1])
+        else:
+            note_text, count = str(entry), 1
+        one_line = " ".join(note_text.splitlines()).strip()
+        preview = (one_line[:82] + "…") if len(one_line) > 85 else one_line
+        label = f"(×{count}) {preview}" if count > 1 else preview
+        combo.addItem(label, userData=note_text)
+        combo.setItemData(combo.count() - 1, note_text, Qt.ToolTipRole)
+
+    btn_use = _md_btn_tonal(
+        "Use",
+        _M3_PRIMARY_CONTAINER,
+        _M3_ON_PRIMARY_CONT,
+        "#C2D7FC",
+        "#B1CCFB",
+    )
+    btn_use.setToolTip("Replace the notes field with the selected previous note")
+    btn_use.setEnabled(False)
+
+    btn_append = _md_btn_outlined("➕ Append", _M3_ON_SURFACE)
+    btn_append.setToolTip("Append the selected previous note to the current text")
+    btn_append.setEnabled(False)
+
+    def _on_combo_changed(idx: int) -> None:
+        note_val = combo.itemData(idx) if idx > 0 else ""
+        has_note = bool(note_val)
+        btn_use.setEnabled(has_note)
+        btn_append.setEnabled(has_note)
+        # 1-click convenience: if the editor is currently empty, fill immediately
+        if has_note and not target_edit.toPlainText().strip():
+            target_edit.setPlainText(note_val)
+            target_edit.setFocus()
+
+    def _apply_replace() -> None:
+        note_val = combo.currentData()
+        if note_val:
+            target_edit.setPlainText(note_val)
+            target_edit.setFocus()
+
+    def _apply_append() -> None:
+        note_val = combo.currentData()
+        if not note_val:
+            return
+        existing = target_edit.toPlainText().strip()
+        if existing:
+            target_edit.setPlainText(f"{existing}\n{note_val}")
+        else:
+            target_edit.setPlainText(note_val)
+        target_edit.setFocus()
+
+    combo.currentIndexChanged.connect(_on_combo_changed)
+    btn_use.clicked.connect(_apply_replace)
+    btn_append.clicked.connect(_apply_append)
+
+    row.addWidget(combo, stretch=1)
+    row.addWidget(btn_use)
+    row.addWidget(btn_append)
+    return container, combo
+
+
+# ---------------------------------------------------------------------------
 # Feedback Dialog
 # ---------------------------------------------------------------------------
 
 class FeedbackDialog(QDialog):
-    """Resizable feedback editor with word-wrap and comfortable reading at any size."""
+    """Resizable feedback editor with word-wrap, previous-note reuse, and comfortable reading."""
 
-    def __init__(self, gid: str, current_notes: str, parent=None):
+    def __init__(
+        self,
+        gid: str,
+        current_notes: str,
+        previous_notes: list[tuple[str, int] | str] | None = None,
+        parent=None,
+    ):
         super().__init__(parent)
         self.setWindowTitle(f"Edit Feedback — {gid}")
-        self.resize(600, 300)
-        self.setMinimumSize(400, 200)
+        self.resize(620, 330)
+        self.setMinimumSize(440, 220)
 
         layout = QVBoxLayout(self)
         layout.setSpacing(8)
@@ -941,10 +1035,19 @@ class FeedbackDialog(QDialog):
         self.text_edit.setPlainText(current_notes)
         self.text_edit.setLineWrapMode(QPlainTextEdit.WidgetWidth)  # word wrap
         self.text_edit.setFont(QFont("Segoe UI", 10))
+        self.text_edit.setPlaceholderText("Write a manual note or pick a previous note above…")
+
+        self.prev_notes_combo: QComboBox | None = None
+        if previous_notes:
+            prev_bar, self.prev_notes_combo = _build_previous_notes_bar(
+                gid, previous_notes, self.text_edit
+            )
+            layout.addWidget(prev_bar)
+
         layout.addWidget(self.text_edit, stretch=1)
 
         btn_row = QHBoxLayout()
-        btn_clear = _md_btn_outlined("🗑️ Clear Note", "#D32F2F")
+        btn_clear = _md_btn_outlined("🗑️ Clear Note", _M3_ERROR)
         btn_clear.setToolTip("Clear all feedback text")
         btn_clear.clicked.connect(self.text_edit.clear)
         btn_row.addWidget(btn_clear)
@@ -1206,6 +1309,7 @@ class RowEditDialog(QDialog):
         notes: str,
         is_fragment: bool = False,
         grader_notes: str = "",
+        previous_notes: list[tuple[str, int] | str] | None = None,
         parent=None,
     ):
         super().__init__(parent)
@@ -1267,14 +1371,28 @@ class RowEditDialog(QDialog):
         self.evidence_edit.setMinimumHeight(85)
         form.addRow("Fragment:" if is_fragment else "Evidence:", self.evidence_edit)
 
-        # Notes / Feedback
+        # Notes / Feedback (with optional previous-notes reuse bar for guidelines)
         self.notes_edit = QPlainTextEdit()
         self.notes_edit.setPlainText(notes)
         self.notes_edit.setLineWrapMode(QPlainTextEdit.WidgetWidth)
         self.notes_edit.setFont(ui_font)
         self.notes_edit.setMinimumHeight(85)
         self.notes_edit.setPlaceholderText("Reviewer notes / feedback…")
-        form.addRow("Notes / Feedback:", self.notes_edit)
+
+        self.prev_notes_combo: QComboBox | None = None
+        if previous_notes and not is_fragment:
+            notes_container = QWidget()
+            notes_vlayout = QVBoxLayout(notes_container)
+            notes_vlayout.setContentsMargins(0, 0, 0, 0)
+            notes_vlayout.setSpacing(6)
+            prev_bar, self.prev_notes_combo = _build_previous_notes_bar(
+                row_id, previous_notes, self.notes_edit
+            )
+            notes_vlayout.addWidget(prev_bar)
+            notes_vlayout.addWidget(self.notes_edit)
+            form.addRow("Notes / Feedback:", notes_container)
+        else:
+            form.addRow("Notes / Feedback:", self.notes_edit)
 
         if grader_notes:
             gn_box = QPlainTextEdit()
@@ -1788,6 +1906,7 @@ class Agent3Tab(QWidget):
         self._annotate_active: bool = True  # compliance annotation overlay toggle (enabled by default)
         self._undo_stacks: dict[str, list[dict]] = {}
         self._max_undo_history: int = 50
+        self._guideline_notes_history: dict[str, list[str]] = {}
 
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(10, 8, 10, 10)
@@ -4498,6 +4617,62 @@ class Agent3Tab(QWidget):
                        before={"status": curr}, after={"status": new_st})
             self._save_hitl_changes()  # auto-save
 
+    def _record_guideline_note(self, gid: str, note: str) -> None:
+        """Remember a manual note written for a guideline in this session for quick reuse."""
+        cleaned = (note or "").strip()
+        if not gid or not cleaned:
+            return
+        hist = self._guideline_notes_history.setdefault(gid, [])
+        if cleaned in hist:
+            hist.remove(cleaned)
+        hist.insert(0, cleaned)
+
+    def _get_previous_notes_for_guideline(self, gid: str) -> list[tuple[str, int]]:
+        """Collect all unique previous manual notes given to `gid` across all cases & this session.
+
+        Returns a list of (note_text, usage_count) sorted by frequency desc, then session recency.
+        """
+        if not gid:
+            return []
+
+        counts: dict[str, int] = {}
+        recency_rank: dict[str, int] = {}
+
+        # 1. Scan all saved aggregate/*.json files in output_dir for notes on this guideline
+        out_dir = self.output_dir_edit.text().strip()
+        if out_dir:
+            agg_dir = Path(out_dir) / "aggregate"
+            if agg_dir.is_dir():
+                for json_file in sorted(agg_dir.glob("*.json")):
+                    try:
+                        data = json.loads(json_file.read_text(encoding="utf-8"))
+                    except Exception:
+                        continue
+                    seen_in_file: set[str] = set()
+                    for lst_name in ("existing_mapping", "potential_found"):
+                        for entry in data.get(lst_name, []) or []:
+                            if not isinstance(entry, dict):
+                                continue
+                            if str(entry.get("guideline_id", "")).strip() != gid:
+                                continue
+                            note_txt = str(entry.get("notes") or "").strip()
+                            if note_txt and note_txt not in seen_in_file:
+                                seen_in_file.add(note_txt)
+                                counts[note_txt] = counts.get(note_txt, 0) + 1
+
+        # 2. Include notes entered during this session (even if not yet saved or on other cases)
+        session_notes = self._guideline_notes_history.get(gid, [])
+        for rank, note_txt in enumerate(session_notes):
+            recency_rank[note_txt] = rank
+            if note_txt not in counts:
+                counts[note_txt] = 1
+
+        # Sort by usage frequency desc, then session recency asc, then alphabetical
+        return sorted(
+            counts.items(),
+            key=lambda kv: (-kv[1], recency_rank.get(kv[0], 10_000), kv[0].lower()),
+        )
+
     def _hitl_update_feedback(self) -> None:
         rows = self.tree_table.selectionModel().selectedRows()
         if not rows:
@@ -4514,13 +4689,15 @@ class Agent3Tab(QWidget):
         g = self.compliance_data[idx]
         gid = g.get("guideline_id", "")
         curr_notes = g.get("notes", "")
+        prev_notes = self._get_previous_notes_for_guideline(gid)
 
-        dlg = FeedbackDialog(gid, curr_notes, parent=self)
+        dlg = FeedbackDialog(gid, curr_notes, previous_notes=prev_notes, parent=self)
         if dlg.exec() == QDialog.Accepted:
             notes = dlg.get_text().strip()
             if notes == (curr_notes or "").strip():
                 return
             self._push_undo_snapshot(f"Feedback ({gid})")
+            self._record_guideline_note(gid, notes)
             g["notes"] = notes
             for entry in self.current_raw_data.get("existing_mapping", []):
                 if entry.get("guideline_id") == gid:
@@ -4614,6 +4791,7 @@ class Agent3Tab(QWidget):
                 notes=curr_notes,
                 is_fragment=False,
                 grader_notes=self._get_grader_notes_for_gid(gid),
+                previous_notes=self._get_previous_notes_for_guideline(gid),
                 parent=self,
             )
             if dlg.exec() == QDialog.Accepted:
@@ -4628,6 +4806,7 @@ class Agent3Tab(QWidget):
                     return
 
                 self._push_undo_snapshot(f"Edit Row ({gid})")
+                self._record_guideline_note(gid, vals["notes"])
                 matched_list = [e.strip() for e in vals["matched_elements"].split(",") if e.strip()]
 
                 g["compliance_status"] = vals["status"]
