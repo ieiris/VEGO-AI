@@ -628,6 +628,8 @@ Return only the JSON block below. No prose, explanation, or markdown wrapping be
       "reference_guideline": "<relevant citation from the domain description>",
       "compliance_status": "Satisfied | Partially-Satisfied | Not-Satisfied",
       "notes": "<justification of why this alternative satisfies the guideline>",
+      "matched_elements": ["<exact model element name(s), e.g. 'Customer', 'PaymentPending', or 'Actor: Customer / UC: Place Order'>"],
+      "citation": "<citation from the domain description>"
     }
   ],
   "resolution_summary": {

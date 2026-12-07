@@ -461,8 +461,15 @@ def _merge_resolved_into_cv(cv: dict | None, resolved: dict | None) -> dict:
     for entry in existing_mapping:
         if isinstance(entry, dict):
             gid = entry.get("guideline_id")
-            if gid:
-                merged_mapping.append(updated.get(gid, entry))
+            if gid and gid in updated:
+                merged_entry = {**entry, **updated[gid]}
+                if not merged_entry.get("matched_elements") and entry.get("matched_elements"):
+                    merged_entry["matched_elements"] = entry["matched_elements"]
+                if not merged_entry.get("citation") and entry.get("citation"):
+                    merged_entry["citation"] = entry["citation"]
+                if not merged_entry.get("reference_guideline") and entry.get("reference_guideline"):
+                    merged_entry["reference_guideline"] = entry["reference_guideline"]
+                merged_mapping.append(merged_entry)
             else:
                 merged_mapping.append(entry)
 
