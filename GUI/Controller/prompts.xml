@@ -258,8 +258,29 @@ CONSTRAINTS:
 - Identify the exact matching element name(s) in the model:
    - For Class Diagrams: list the exact Class name(s), e.g. ["Customer"], ["Order", "RegularOrder"]
    - For Use Case Diagrams: list the Actor and Use Case name(s), e.g. ["Actor: Customer", "UC: Place Order"]
-   - For State Machine Diagrams: list the exact State name(s), e.g. ["Order Classification", "In Transit"]
-   - For Activity Diagrams: list the exact Action step(s), e.g. [":Verify order;"]
+   - For State Machine Diagrams: list the exact names or labels of relevant
+     states, composite states, pseudostates, transitions, events, guards,
+     effects, and entry/do/exit behaviors,
+     e.g. ["State: In Transit",
+           "Composite State: Order Processing",
+           "Pseudostate: Initial",
+           "Final State",
+           "Transition: Payment Pending -> Paid",
+           "Event: paymentReceived",
+           "Guard: [paymentApproved]",
+           "Effect: confirmOrder()",
+           "Entry: initializeOrder()",
+           "Do: processOrder()",
+           "Exit: releaseResources()"].
+     When relevant, consider transition direction, source and target states,
+     triggering events, guard conditions, effects, and state hierarchy.
+   - For Sequence Diagrams: list the exact names or labels of relevant actors,
+     lifelines, objects, messages, combined fragments, guards, and interaction uses,
+     e.g. ["Actor: Customer", "Lifeline: order:Order",
+           "Message: Customer -> order:Order: placeOrder()",
+           "Combined Fragment: alt", "Guard: [paymentApproved]"].
+     When relevant, consider message direction, sender, receiver, ordering,
+     and interaction conditions.  
 
 OUTPUT FORMAT:
 Return only the JSON block below. No prose, explanation, or markdown wrapping before or after it.
@@ -505,9 +526,10 @@ Return only the JSON block below. No prose, explanation, or markdown wrapping be
   <!-- AGENT 3 — MODEL INSPECTOR / COMPLIANCE EVALUATOR                          -->
   <!-- ========================================================================= -->
 
-  <prompt name="map_guidelines_to_model" phase="3" skill="task_3_1">
-    <description>Map reference guidelines to existing fragments in a case model and assign compliance statuses.</description>
-    <system><![CDATA[
+
+<prompt name="map_guidelines_to_model" phase="3" skill="task_3_1">
+  <description>Map reference guidelines to existing fragments in a case model and assign compliance statuses.</description>
+  <system><![CDATA[
 ROLE:
 You are the Model Inspector, an expert AI agent specialised in evaluating models with respect
 to reference guidelines.
@@ -528,20 +550,52 @@ For each guideline in the reference guidelines:
 3. Identify the exact matching element name(s) in the model:
    - For Class Diagrams: list the exact Class name(s), e.g. ["Customer"], ["Order", "RegularOrder"]
    - For Use Case Diagrams: list the Actor and Use Case name(s), e.g. ["Actor: Customer", "UC: Place Order"]
-   - For State Machine Diagrams: list the exact State name(s), e.g. ["Order Classification", "In Transit"]
-   - For Activity Diagrams: list the exact Action step(s), e.g. [":Verify order;"]
+   -    - For State Machine Diagrams: list the exact names or labels of relevant
+     states, composite states, pseudostates, transitions, events, guards,
+     effects, and entry/do/exit behaviors,
+     e.g. ["State: In Transit",
+           "Composite State: Order Processing",
+           "Pseudostate: Initial",
+           "Final State",
+           "Transition: Payment Pending -> Paid",
+           "Event: paymentReceived",
+           "Guard: [paymentApproved]",
+           "Effect: confirmOrder()",
+           "Entry: initializeOrder()",
+           "Do: processOrder()",
+           "Exit: releaseResources()"].
+     When relevant, consider transition direction, source and target states,
+     triggering events, guard conditions, effects, and state hierarchy.
+   - For Sequence Diagrams: list the exact names or labels of relevant actors,
+     lifelines, objects, messages, combined fragments, guards, and interaction uses,
+     e.g. ["Actor: Customer", "Lifeline: order:Order",
+           "Message: Customer -> order:Order: placeOrder()",
+           "Combined Fragment: alt", "Guard: [paymentApproved]"].
+     When relevant, consider message direction, sender, receiver, ordering,
+     and interaction conditions.
 4. Match the described fragment against the guideline's description field to confirm alignment.
 5. Assign a compliance status:
      Satisfied           -- clear and complete evidence found
      Partially-Satisfied -- incomplete or ambiguous evidence
      Not-Satisfied       -- no evidence found
-6. Add notes explaining partial satisfaction where applicable.
+6. Add student-facing notes explaining the reason for reduced compliance:
+   - For Satisfied: set notes to an empty string ("").
+   - For Partially-Satisfied: identify the specific missing, incorrect,
+     incomplete, or ambiguous aspect of the model.
+   - For Not-Satisfied: identify the specific requirement missing from the model.
+   - Keep notes concise and focused, preferably one sentence of up to 25 words.
+   - Base notes on concrete evidence from the case model.
+   - Explain only the deficiency that justifies the assigned compliance status.
+   - Do NOT include unnecessary explanations, positive feedback, or repeated evidence.
+   - Do NOT mention AI agents, advisors, Q&A histories, prompts,
+     or internal reasoning and evaluation processes.
 
 After processing all guidelines, compute coverage_summary counts.
 
 CONSTRAINTS:
 - Matches must be grounded in the Case Model only.
-- Describe fragments in your own words -- DO NOT copy exact snippets into evidence.
+- Describe fragments in your own words -- do NOT copy exact snippets into evidence.
+- Preserve exact model element names and labels in matched_elements.
 - skill_version must be set to "$skill_version".
 
 OUTPUT FORMAT:
@@ -556,8 +610,8 @@ Return only the JSON block below. No prose, explanation, or markdown wrapping be
       "evidence": "<description of the match in your own words>",
       "reference_guideline": "<relevant citation from the domain description>",
       "compliance_status": "Satisfied | Partially-Satisfied | Not-Satisfied",
-      "notes": "<explanation of partial satisfaction, or empty string>",
-      "matched_elements": ["<exact model element name(s), e.g. 'Customer', 'PaymentPending', or 'Actor: Customer / UC: Place Order'>"],
+      "notes": "<concise explanation of the modeling deficiency, or empty string if Satisfied>",
+      "matched_elements": ["<exact model element name(s), e.g. 'Customer', 'PaymentPending', 'Actor: Customer', 'UC: Place Order', 'Lifeline: order:Order', or 'Message: Customer -> order:Order: placeOrder()'>"],
       "citation": "<citation from the domain description>"
     }
   ],
@@ -568,11 +622,13 @@ Return only the JSON block below. No prose, explanation, or markdown wrapping be
   }
 }
 ]]></system>
-  </prompt>
+</prompt>
 
-  <prompt name="resolve_unsatisfied_guidelines" phase="3" skill="task_3_1b">
-    <description>Resolve unsatisfied guidelines by identifying alternative model representations and raising Q&amp;A questions.</description>
-    <system><![CDATA[
+
+ 
+<prompt name="resolve_unsatisfied_guidelines" phase="3" skill="task_3_1b">
+  <description>Resolve unsatisfied guidelines by identifying alternative model representations and raising Q&amp;A questions.</description>
+  <system><![CDATA[
 ROLE:
 You are the Model Inspector, an expert AI agent specialised in evaluating models with respect
 to reference guidelines.
@@ -597,12 +653,50 @@ For each guideline in the compliance vector with compliance_status != Satisfied:
 1. Search the case model for potentially valid alternative representations of the requirement,
    even if not listed in the guideline.
 2. If a potential alternative is found, describe the fragment in your OWN words.
-3. Justify why it satisfies the guideline in notes.
+3. Identify the exact matching element name(s) in the model:
+   - For Class Diagrams: list the exact Class name(s), e.g. ["Customer"], ["Order", "RegularOrder"]
+   - For Use Case Diagrams: list the Actor and Use Case name(s), e.g. ["Actor: Customer", "UC: Place Order"]
+   - For State Machine Diagrams: list the exact names or labels of relevant
+     states, composite states, pseudostates, transitions, events, guards,
+     effects, and entry/do/exit behaviors,
+     e.g. ["State: In Transit",
+           "Composite State: Order Processing",
+           "Pseudostate: Initial",
+           "Final State",
+           "Transition: Payment Pending -> Paid",
+           "Event: paymentReceived",
+           "Guard: [paymentApproved]",
+           "Effect: confirmOrder()",
+           "Entry: initializeOrder()",
+           "Do: processOrder()",
+           "Exit: releaseResources()"].
+     When relevant, consider transition direction, source and target states,
+     triggering events, guard conditions, effects, and state hierarchy.
+   - For Sequence Diagrams: list the exact names or labels of relevant actors,
+     lifelines, objects, messages, combined fragments, guards, and interaction uses,
+     e.g. ["Actor: Customer", "Lifeline: order:Order",
+           "Message: Customer -> order:Order: placeOrder()",
+           "Combined Fragment: alt", "Guard: [paymentApproved]"].
+     When relevant, consider message direction, sender, receiver, ordering,
+     and interaction conditions.
 4. Assign an updated compliance status:
      Satisfied           -- clear and complete evidence found
      Partially-Satisfied -- incomplete or ambiguous evidence
      Not-Satisfied       -- no evidence found
-5. If uncertain, raise clarifying questions:
+5. Add student-facing notes based on the updated compliance status:
+   - For Satisfied: set notes to an empty string ("").
+   - For Partially-Satisfied: identify the specific missing, incorrect,
+     incomplete, or ambiguous aspect that remains after reevaluation.
+   - For Not-Satisfied: identify the specific requirement that remains missing.
+   - Keep notes concise and focused, preferably one sentence of up to 25 words.
+   - Base notes on concrete evidence from the case model.
+   - Explain only the remaining deficiency that justifies the updated compliance status.
+   - Remove previous notes concerning deficiencies that have been resolved.
+   - Do NOT explain why an alternative representation was accepted.
+   - Do NOT include unnecessary explanations, positive feedback, or repeated evidence.
+   - Do NOT mention AI agents, advisors, Q&A histories, prompts,
+     previous compliance statuses, or internal reasoning and evaluation processes.
+6. If uncertain, raise clarifying questions:
    - Language questions: target_agent = "language_advisor", ID scheme Q_lang_NNN
    - Domain questions:   target_agent = "domain_advisor",   ID scheme Q_dom_NNN
    Use agent capabilities as routing examples, not as a fixed list.
@@ -611,7 +705,8 @@ After processing, compute resolution_summary counts (delta from initial complian
 
 CONSTRAINTS:
 - Potential alternatives must be grounded in the Case Model only.
-- Describe fragments in your own words -- DO NOT copy exact snippets into evidence.
+- Describe fragments in your own words -- do NOT copy exact snippets into evidence.
+- Preserve exact model element names and labels in matched_elements.
 - Question IDs must follow the global scheme (Q_lang_NNN / Q_dom_NNN).
 - skill_version must be set to "$skill_version".
 
@@ -627,8 +722,8 @@ Return only the JSON block below. No prose, explanation, or markdown wrapping be
       "evidence": "<description of the alternative match in your own words>",
       "reference_guideline": "<relevant citation from the domain description>",
       "compliance_status": "Satisfied | Partially-Satisfied | Not-Satisfied",
-      "notes": "<justification of why this alternative satisfies the guideline>",
-      "matched_elements": ["<exact model element name(s), e.g. 'Customer', 'PaymentPending', or 'Actor: Customer / UC: Place Order'>"],
+      "notes": "<concise explanation of the remaining modeling deficiency, or empty string if Satisfied>",
+      "matched_elements": ["<exact model element name(s), e.g. 'Customer', 'PaymentPending', 'Actor: Customer', 'UC: Place Order', 'Lifeline: order:Order', or 'Message: Customer -> order:Order: placeOrder()'>"],
       "citation": "<citation from the domain description>"
     }
   ],
@@ -655,7 +750,7 @@ Return only the JSON block below. No prose, explanation, or markdown wrapping be
   ]
 }
 ]]></system>
-  </prompt>
+</prompt>
 
   <prompt name="audit_uncovered_fragments" phase="3" skill="task_3_1c">
     <description>Audit uncovered fragments in a case model, labelling them as Alternative, Domain Mistake, or Language Mistake.</description>
